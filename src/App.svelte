@@ -7,6 +7,8 @@
   import Trivia from './games/trivia/Trivia.svelte';
   import StarBattle from './games/starbattle/StarBattle.svelte';
   import type { Level as StarBattleLevel } from './games/starbattle/logic';
+  import Sudoku from './games/sudoku/Sudoku.svelte';
+  import type { Variant as SudokuVariant } from './games/sudoku/types';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
   import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
@@ -16,8 +18,8 @@
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
   let highScores = $state<Record<string, number>>(initialSave.highScores);
-  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle'>('room');
-  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle' };
+  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -102,6 +104,7 @@
         <button onclick={clearCats}>Clear</button>
         <button onclick={() => (screen = 'minesweeper')}>🧶 Minesweeper</button>
         <button onclick={() => (screen = 'starbattle')}>⭐ Star Battle</button>
+        <button onclick={() => (screen = 'sudoku')}>🔢 Sudoku</button>
         <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
@@ -122,6 +125,10 @@
       /></div>
   {:else if screen === 'trivia'}
     <div class="screen"><Trivia highScore={highScores.trivia} onFinish={recordTriviaScore} /></div>
+  {:else if screen === 'sudoku'}
+    <div class="screen">
+      <Sudoku {bestTimes} onWin={(v: SudokuVariant, s: number) => recordBestTime(`sudoku:${v}`, s)} />
+    </div>
   {:else if screen === 'starbattle'}
     <div class="screen">
       <StarBattle {bestTimes} onWin={(level: StarBattleLevel, s: number) => recordBestTime(`starbattle:${level}`, s)} />
@@ -131,7 +138,7 @@
   <!-- Hidden rather than removed while a game is open: with no size, the cats just pause. -->
   <div class="room" hidden={screen !== 'room'} bind:clientWidth={roomWidth} bind:clientHeight={roomHeight}>
     {#if cats.length === 0}
-      <p class="empty">No cats yet. Press <b>Spawn cat</b>!</p>
+      <p class="empty"><span>No cats yet. Press <b>Spawn cat</b>!</span></p>
     {/if}
     {#each cats as cat (cat.data.id)}
       <button
@@ -183,7 +190,20 @@
   }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
+  }
+  .actions button {
+    white-space: nowrap;
+  }
+  @media (max-width: 600px) {
+    .actions {
+      gap: 0.35rem;
+    }
+    .actions button {
+      padding: 0.35rem 0.7rem;
+      font-size: 0.9rem;
+    }
   }
   .room {
     position: relative;

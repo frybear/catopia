@@ -24,6 +24,7 @@ npm run build    # production build into dist/
 - `src/games/minesweeper/`: Minesweeper. `logic.ts` has the rules (no UI, unit tested); `solver.ts` checks that a board can be finished without guessing, for no-guess boards; `Minesweeper.svelte` is the screen. Best times are saved in `bestTimes`, keyed like `minesweeper:easy`, so other puzzles can use the same list.
 - `src/games/trivia/`: cat trivia. `questions.ts` is the question bank (well-established facts only); `logic.ts` picks 10-question rounds. The best score is saved in `highScores.trivia`.
 - `src/games/starbattle/`: Star Battle. `logic.ts` generates puzzles in the browser (random stars, regions grown around them, then borders moved until there is exactly one solution) and checks the rules; `StarBattle.svelte` is the screen.
+- `src/games/sudoku/`: sudoku with Classic, Thermo, Renban, German whisper, Kropki, XV, Killer and Mixed variants. `solver.ts` is a candidate-bitmask solver that understands every rule; `generator.ts` fills a random grid, adds constraints that fit it, then removes givens while the solution stays unique; `mistakes.ts` finds clashes to show in red; `Sudoku.svelte` is the screen. Best times are saved per variant as `sudoku:<variant>`.
 - `src/App.svelte`: the app shell and the test room.
 
 ## Deployment
