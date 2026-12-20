@@ -3,6 +3,7 @@
   import CatSprite from './lib/CatSprite.svelte';
   import SaveDialog from './lib/SaveDialog.svelte';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
+  import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
 
   let cats = $state<LiveCat[]>(loadSave().cats.map((c) => wake(c)));
@@ -74,14 +75,15 @@
     {#each cats as cat (cat.data.id)}
       <button
         class="cat"
-        title="{cat.data.name} ({cat.activity === 'sleep' ? 'sleeping' : cat.activity === 'walk' ? 'walking' : 'idle'})"
+        title="{cat.data.name}, {describeLook(cat.data.look)} ({cat.activity === 'sleep' ? 'sleeping' : cat.activity === 'walk' ? 'walking' : 'idle'})"
         aria-label={cat.data.name}
         style:left="{cat.data.x * roomWidth}px"
         style:top="{cat.data.y * roomHeight}px"
         style:z-index={Math.round(cat.data.y * 1000)}
+        style:--size={cat.data.look.size}
         onclick={() => poke(cat)}
       >
-        <CatSprite activity={cat.activity} facing={cat.facing} />
+        <CatSprite activity={cat.activity} facing={cat.facing} look={cat.data.look} />
       </button>
     {/each}
   </div>
@@ -154,10 +156,10 @@
     /* Clickable area around the body. */
     content: '';
     position: absolute;
-    left: -55px;
-    top: -110px;
-    width: 110px;
-    height: 115px;
+    left: calc(-55px * var(--size, 1));
+    top: calc(-110px * var(--size, 1));
+    width: calc(110px * var(--size, 1));
+    height: calc(115px * var(--size, 1));
   }
   footer {
     padding: 0.35rem 1rem;

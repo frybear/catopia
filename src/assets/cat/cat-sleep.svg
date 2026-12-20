@@ -21,11 +21,11 @@
     <!-- curled body (breathes) -->
     <g class="breathe">
       <path d="M150 245 C120 175 150 140 225 140 C300 140 340 180 335 220 C332 240 320 248 300 248 Z" fill="#ffd9a8"/>
-      <path d="M215 144 l4 20 M240 143 l0 20 M265 147 l-4 19" stroke-width="3.5" fill="none"/>
+      <path class="stripes" d="M215 144 l4 20 M240 143 l0 20 M265 147 l-4 19" stroke-width="3.5" fill="none"/>
     </g>
     <!-- tail wrapped around the front -->
     <path d="M318 238 C300 262 210 266 150 254 C130 250 128 238 145 236 C200 242 260 244 300 230" fill="#ffd9a8"/>
-    <path d="M200 252 l2 -12 M230 253 l0 -12" stroke-width="3" fill="none"/>
+    <path class="stripes" d="M200 252 l2 -12 M230 253 l0 -12" stroke-width="3" fill="none"/>
     <!-- front paws under chin -->
     <ellipse cx="160" cy="240" rx="26" ry="11" fill="#ffd9a8"/>
     <!-- head resting -->
@@ -34,7 +34,7 @@
     <path d="M94 155 L92 124 L114 141" fill="#ffb3c1" stroke-width="3"/>
     <path d="M180 140 L189 112 L162 128" fill="#ffb3c1" stroke-width="3"/>
     <path d="M140 125 C195 125 210 160 205 190 C200 222 170 232 140 232 C110 232 80 222 76 190 C72 158 88 125 140 125 Z" fill="#ffd9a8"/>
-    <path d="M128 130 l4 14 M142 128 v15 M156 131 l-4 14" stroke-width="3" fill="none"/>
+    <path class="stripes" d="M128 130 l4 14 M142 128 v15 M156 131 l-4 14" stroke-width="3" fill="none"/>
     <!-- closed eyes -->
     <path d="M100 180 C106 188 120 188 126 180 M156 180 C162 188 176 188 182 180" fill="none"/>
     <ellipse cx="98" cy="202" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>

@@ -2,6 +2,8 @@
 // with an export code. Everything here is plain data so it can later be stored
 // in a database (e.g. Supabase) without changes to its shape.
 
+import { parseLook, type CatLook } from './look';
+
 export const SAVE_VERSION = 1;
 const STORAGE_KEY = 'catopia.save';
 const EXPORT_PREFIX = 'CATOPIA1:';
@@ -13,6 +15,7 @@ export interface CatData {
   x: number;
   y: number;
   adoptedAt: number;
+  look: CatLook;
 }
 
 export interface SaveData {
@@ -44,6 +47,7 @@ export function parseSave(raw: unknown): SaveData {
       x: clamp01(x),
       y: clamp01(y),
       adoptedAt: Number(cat.adoptedAt) || Date.now(),
+      look: parseLook(cat.look),
     };
   });
   return { version: SAVE_VERSION, updatedAt: Number(obj.updatedAt) || Date.now(), cats };

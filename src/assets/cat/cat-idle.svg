@@ -37,10 +37,10 @@
       <path d="M125 120 L122 80 L152 103" fill="#ffb3c1" stroke-width="3"/>
       <path d="M275 120 L278 80 L248 103" fill="#ffb3c1" stroke-width="3"/>
       <path d="M200 95 C275 95 305 140 300 180 C295 225 250 240 200 240 C150 240 105 225 100 180 C95 140 125 95 200 95 Z" fill="#ffd9a8"/>
-      <path d="M185 102 l5 18 M200 99 v20 M215 102 l-5 18" stroke-width="3.5"/>
+      <path class="stripes" d="M185 102 l5 18 M200 99 v20 M215 102 l-5 18" stroke-width="3.5"/>
       <g class="eyesOpen">
-        <ellipse cx="160" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
-        <ellipse cx="240" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
+        <ellipse class="eye" cx="160" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
+        <ellipse class="eye" cx="240" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
         <circle cx="165" cy="163" r="4.5" fill="#fff" stroke="none"/>
         <circle cx="245" cy="163" r="4.5" fill="#fff" stroke="none"/>
         <circle cx="156" cy="176" r="2" fill="#fff" stroke="none"/>

@@ -36,13 +36,13 @@
       </g>
       <!-- body -->
       <path d="M110 170 C110 135 150 125 200 125 C255 125 290 140 290 175 C290 210 250 220 200 220 C150 220 110 205 110 170 Z" fill="#ffd9a8"/>
-      <path d="M170 128 l6 18 M190 126 l3 20 M210 126 l0 20" stroke-width="3.5" fill="none"/>
+      <path class="stripes" d="M170 128 l6 18 M190 126 l3 20 M210 126 l0 20" stroke-width="3.5" fill="none"/>
       <!-- head -->
       <path d="M268 100 L262 48 L298 76 Z" fill="#ffd9a8"/>
       <path d="M312 78 L338 50 L340 102 Z" fill="#ffd9a8"/>
       <path d="M318 80 L334 62 L336 94" fill="#ffb3c1" stroke-width="3"/>
       <path d="M300 70 C350 70 362 105 358 128 C354 155 330 168 300 168 C268 168 245 155 242 125 C240 95 262 70 300 70 Z" fill="#ffd9a8"/>
-      <ellipse cx="320" cy="115" rx="10" ry="13" fill="#2b2b2b"/>
+      <ellipse class="eye" cx="320" cy="115" rx="10" ry="13" fill="#2b2b2b"/>
       <circle cx="324" cy="109" r="3.5" fill="#fff" stroke="none"/>
       <ellipse cx="318" cy="142" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>
       <path d="M350 128 L360 128 L355 135 Z" fill="#ff8fa3" stroke-width="3"/>

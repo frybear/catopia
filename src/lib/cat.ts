@@ -1,3 +1,4 @@
+import { randomLook } from './look';
 import type { CatData } from './save';
 
 export type Activity = 'idle' | 'walk' | 'sleep';
@@ -40,6 +41,7 @@ export function newCat(rng: Rng = Math.random): CatData {
     x: between(rng, MARGIN_X, 1 - MARGIN_X),
     y: between(rng, MIN_Y + 0.1, MAX_Y),
     adoptedAt: Date.now(),
+    look: randomLook(rng),
   };
 }
 
