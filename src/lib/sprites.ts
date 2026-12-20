@@ -23,9 +23,13 @@ export function recolor(svg: string, look: CatLook): string {
     out = out.replaceAll(BASE[key], coat[key]);
   }
   const rules: string[] = [];
+  if (look.face === 'derp') {
+    rules.push('.cute { display: none; }', '.derp { display: inline; }');
+    rules.push('.tilt { transform: rotate(-6deg); transform-origin: 200px 170px; }');
+  }
   if (look.pattern === 'solid' || !coat.stripes) rules.push('.stripes { display: none; }');
   else rules.push(`.stripes { stroke: ${coat.stripes}; }`);
-  rules.push(`.eye { fill: ${coat.eyes}; }`);
+  rules.push(`.eye { fill: ${coat.eyes}; }`, `.eye-white { fill: ${coat.eyeWhites}; }`);
   return out.replace('</style>', `${rules.join('\n')}\n</style>`);
 }
 
@@ -33,7 +37,7 @@ const cache = new Map<string, string>();
 
 /** A URL for the cat's drawing for one activity, cached per look. */
 export function spriteUrl(activity: Activity, look: CatLook): string {
-  const key = `${activity}:${look.coat}:${look.pattern}`;
+  const key = `${activity}:${look.coat}:${look.pattern}:${look.face}`;
   let url = cache.get(key);
   if (!url) {
     url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(recolor(SOURCES[activity], look));

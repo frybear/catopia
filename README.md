@@ -17,7 +17,7 @@ npm run build    # production build into dist/
 ## Layout
 
 - `src/assets/cat/`: cat art. `cat-idle.svg`, `cat-walk.svg` and `cat-sleep.svg` are self-animating sprites (CSS frame animation inside each SVG, transparent background); `doodle-cat.svg` is the original still drawing.
-- `src/lib/look.ts`: cat looks (coat color, tabby or solid, size). `src/lib/sprites.ts` recolors the sprites for each look by swapping their colors, so new coats need no new art.
+- `src/lib/look.ts`: cat looks (coat color, tabby or solid, size, and a rare derpy face). `src/lib/sprites.ts` recolors the sprites for each look by swapping their colors, so new coats need no new art.
 - `src/lib/cat.ts`: cat behavior (idle → walk / sleep cycle, pokes).
 - `src/lib/CatSprite.svelte`: draws a cat for its current activity, anchored at its paws.
 - `src/lib/save.ts`: save data in `localStorage`, plus export/import codes (`CATOPIA1:…`) for moving progress between devices.
