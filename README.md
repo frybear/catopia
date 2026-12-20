@@ -25,6 +25,7 @@ npm run build    # production build into dist/
 - `src/games/trivia/`: cat trivia. `questions.ts` is the question bank (well-established facts only); `logic.ts` picks 10-question rounds. The best score is saved in `highScores.trivia`.
 - `src/games/starbattle/`: Star Battle. `logic.ts` generates puzzles (random stars, regions grown around them, then borders moved until the puzzle has one solution and needs the asked techniques) and checks the rules; `grade.ts` solves step by step with human techniques to grade a puzzle Easy, Medium or Hard; `hints.ts` finds and explains the easiest next step; `StarBattle.svelte` is the screen. Best times are saved as `starbattle:<size>:<difficulty>`, only for puzzles solved without hints.
 - `src/games/sudoku/`: sudoku with Classic, Thermo, Renban, German whisper, Kropki, XV, Killer and Mixed variants, each Easy, Medium or Hard. `solver.ts` is a candidate-bitmask solver that understands every rule; `grade.ts` solves step by step with human techniques (singles; then pairs, triples, pointing; then X-wings, swordfish and short what-ifs) to grade a puzzle; `generator.ts` fills a random grid, adds constraints that fit it, then removes givens while the puzzle stays solvable at the asked grade; `mistakes.ts` finds clashes to show in red; `hints.ts` finds the easiest next step from the player's position and explains it; `Sudoku.svelte` is the screen. Best times are saved as `sudoku:<variant>:<difficulty>`, only for puzzles solved without hints.
+- `src/games/wordpounce/`: Word Pounce, a word-grid game: chain touching letters into words against a 3-minute clock. `logic.ts` has the word-list trie, board generator and solver; `WordPounce.svelte` is the screen. `words.txt` is built by `node scripts/build-words.mjs` (from the SCOWL lists in `wordlist-english`, minus rude words from `naughty-words`) and loaded only when the game opens. High scores are saved as `wordpounce:<size>`.
 - `src/lib/puzzles.ts`: makes Sudoku and Star Battle puzzles in a background worker (`puzzle.worker.ts`), one ahead of time, so the page never freezes.
 - `src/App.svelte`: the app shell and the test room.
 
@@ -32,3 +33,8 @@ npm run build    # production build into dist/
 
 `.github/workflows/deploy.yml` builds, tests and deploys to GitHub Pages on every push to `main`.
 In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+## Credits
+
+- Word Pounce's word list comes from [SCOWL](http://wordlist.aspell.net/), copyright Kevin Atkinson and others (see `src/games/wordpounce/WORDS-LICENSE.txt`).
+- Rude words are filtered out using the [List of Dirty, Naughty, Obscene, and Otherwise Bad Words](https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words) (CC BY 4.0), via the `naughty-words` package.

@@ -5,6 +5,7 @@
   import Minesweeper from './games/minesweeper/Minesweeper.svelte';
   import type { Difficulty } from './games/minesweeper/logic';
   import Trivia from './games/trivia/Trivia.svelte';
+  import WordPounce from './games/wordpounce/WordPounce.svelte';
   import StarBattle from './games/starbattle/StarBattle.svelte';
   import Sudoku from './games/sudoku/Sudoku.svelte';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
@@ -16,8 +17,8 @@
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
   let highScores = $state<Record<string, number>>(initialSave.highScores);
-  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku'>('room');
-  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku' };
+  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku' | 'wordpounce'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku', wordpounce: 'word pounce' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -65,6 +66,10 @@
     recordBestTime(`minesweeper:${difficulty}`, seconds);
   }
 
+  function recordHighScore(key: string, score: number) {
+    if (highScores[key] === undefined || score > highScores[key]) highScores[key] = score;
+  }
+
   function recordTriviaScore(score: number) {
     if (highScores.trivia === undefined || score > highScores.trivia) highScores.trivia = score;
     persist();
@@ -103,6 +108,7 @@
         <button onclick={() => (screen = 'minesweeper')}>🧶 Minesweeper</button>
         <button onclick={() => (screen = 'starbattle')}>⭐ Star Battle</button>
         <button onclick={() => (screen = 'sudoku')}>🔢 Sudoku</button>
+        <button onclick={() => (screen = 'wordpounce')}>🔤 Word Pounce</button>
         <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
@@ -121,6 +127,8 @@
           persist();
         }}
       /></div>
+  {:else if screen === 'wordpounce'}
+    <div class="screen"><WordPounce {highScores} onScore={recordHighScore} /></div>
   {:else if screen === 'trivia'}
     <div class="screen"><Trivia highScore={highScores.trivia} onFinish={recordTriviaScore} /></div>
   {:else if screen === 'sudoku'}
