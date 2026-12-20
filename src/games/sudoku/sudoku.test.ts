@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generateSudoku } from './generator';
+import { constraintsFor, generateSudoku } from './generator';
+import { gradeSudoku, logicSolve } from './grade';
 import { countSolutions, killerCombos, randomGrid, satisfies, solveSudoku } from './solver';
 import { box, col, row, type Constraint, type Variant } from './types';
 
@@ -67,8 +68,8 @@ describe('sudoku solver', () => {
 describe('sudoku generator', () => {
   for (const variant of VARIANTS) {
     it(`makes ${variant} puzzles with exactly one solution`, () => {
-      for (let t = 0; t < 4; t++) {
-        const p = generateSudoku(variant);
+      for (let t = 0; t < 3; t++) {
+        const p = generateSudoku(variant, (['easy', 'medium', 'hard'] as const)[t]);
         expect(validGrid(p.solution)).toBe(true);
         expect(p.givens.every((d, i) => d === 0 || d === p.solution[i])).toBe(true);
         expect(p.constraints.every((c) => satisfies(c, p.solution))).toBe(true);
@@ -87,4 +88,38 @@ describe('sudoku generator', () => {
       }
     });
   }
+});
+
+describe('sudoku grading', () => {
+  it('only rules out digits that no solution needs', () => {
+    // Random partial puzzles (often with many solutions): every digit the
+    // logic solver fills in must match the grid they came from.
+    for (let t = 0; t < 40; t++) {
+      const solution = randomGrid();
+      const variant = VARIANTS[t % VARIANTS.length];
+      const constraints = constraintsFor(variant, solution, Math.random);
+      const givens = solution.map((d) => (Math.random() < 0.3 ? d : 0));
+      const r = logicSolve(givens, constraints, 3);
+      expect(r.grid.every((d, i) => d === 0 || d === solution[i])).toBe(true);
+    }
+  });
+
+  it('grades a puzzle of singles as easy', () => {
+    const easy = '530070000600195000098000060800060003400803001700020006060000280000419005000080079';
+    const givens = [...easy].map(Number);
+    expect(gradeSudoku(givens, [])).toBe(1);
+  });
+
+  it('makes puzzles of the asked grade', () => {
+    for (const variant of ['classic', 'killer', 'mixed'] as const) {
+      for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+        const p = generateSudoku(variant, difficulty);
+        expect(p.difficulty).toBe(difficulty);
+        const want = { easy: 1, medium: 2, hard: 3 }[difficulty];
+        expect(gradeSudoku(p.givens, p.constraints)).toBe(want);
+        if (want > 1) expect(logicSolve(p.givens, p.constraints, (want - 1) as 1 | 2).solved).toBe(false);
+        expect(logicSolve(p.givens, p.constraints, 3).grid).toEqual(p.solution);
+      }
+    }
+  }, 60000);
 });

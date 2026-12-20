@@ -18,8 +18,12 @@ export type ConstraintType = Constraint['type'];
 
 export type Variant = 'classic' | ConstraintType | 'mixed';
 
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
 export interface SudokuPuzzle {
   variant: Variant;
+  /** The grade the puzzle actually got (it can come out easier than asked). */
+  difficulty: Difficulty;
   /** Given digits (1-9), or 0 for an empty cell. */
   givens: number[];
   constraints: Constraint[];

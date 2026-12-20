@@ -4,16 +4,25 @@
 // Puzzles are generated in the browser:
 //  1. place a random valid set of stars,
 //  2. grow regions around them so each region holds exactly `stars` stars,
-//  3. while the puzzle has more than one solution, move region borders around
-//     (keeping a move unless it adds solutions) until it has exactly one.
+//  3. move region borders around until the puzzle has exactly one solution
+//     and needs the asked techniques (see grade.ts).
 
-export type Level = 'easy' | 'medium' | 'hard';
+import { gradeStarBattle, logicSolve, type Tier } from './grade';
+
+/** Board size. */
+export type Level = 'small' | 'medium' | 'large';
 
 export const LEVELS: Record<Level, { label: string; size: number; stars: number }> = {
-  easy: { label: 'Easy', size: 6, stars: 1 },
-  medium: { label: 'Medium', size: 8, stars: 1 },
-  hard: { label: 'Hard', size: 10, stars: 2 },
+  small: { label: '6×6', size: 6, stars: 1 },
+  medium: { label: '8×8', size: 8, stars: 1 },
+  large: { label: '10×10 ★★', size: 10, stars: 2 },
 };
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const TIER_OF: Record<Difficulty, Tier> = { easy: 1, medium: 2, hard: 3 };
+const DIFFICULTY_OF: Record<Tier, Difficulty> = { 1: 'easy', 2: 'medium', 3: 'hard' };
 
 export interface Puzzle {
   size: number;
@@ -22,6 +31,8 @@ export interface Puzzle {
   regions: number[];
   /** The only solution, as a true for each star cell. */
   solution: boolean[];
+  /** The grade it got (it can come out easier than asked). */
+  difficulty: Difficulty;
 }
 
 type Rng = () => number;
@@ -317,19 +328,74 @@ function makeUnique(size: number, k: number, stars: boolean[], regions: number[]
   return found.length === 1;
 }
 
-/** Makes a random puzzle with exactly one solution. */
-export function generatePuzzle(level: Level, rng: Rng = Math.random): Puzzle {
-  const { size, stars: k } = LEVELS[level];
+/** A random puzzle with exactly one solution, any difficulty. */
+function anyPuzzle(size: number, k: number, rng: Rng): { stars: boolean[]; regions: number[] } {
   for (let attempt = 0; attempt < 500; attempt++) {
     const stars = randomStars(size, k, rng);
     if (!stars) continue;
     const regions = regionsAround(size, k, stars, rng);
     if (!regions) continue;
-    if (makeUnique(size, k, stars, regions, rng, size * size * 2)) {
-      return { size, stars: k, regions, solution: stars };
-    }
+    if (makeUnique(size, k, stars, regions, rng, size * size * 2)) return { stars, regions };
   }
   throw new Error('Could not make a Star Battle puzzle');
+}
+
+/**
+ * Moves region borders (never under a star) until the puzzle can be solved
+ * by logic using techniques up to `tier`. Each move is kept unless it leaves
+ * more cells undecided. Returns false if it doesn't get there in time.
+ */
+function climbTo(size: number, k: number, stars: boolean[], regions: number[], tier: Tier, rng: Rng): boolean {
+  let open = logicSolve(size, k, regions, tier).open;
+  for (let step = 0; step < size * size * 6 && open > 0; step++) {
+    const cell = Math.floor(rng() * size * size);
+    if (stars[cell]) continue;
+    const from = regions[cell];
+    const targets = sideNeighbors(size, cell).map((n) => regions[n]).filter((g) => g !== from);
+    if (!targets.length || !staysConnected(size, regions, from, cell)) continue;
+    regions[cell] = targets[Math.floor(rng() * targets.length)];
+    const after = logicSolve(size, k, regions, tier).open;
+    if (after <= open) open = after;
+    else regions[cell] = from;
+  }
+  return open === 0;
+}
+
+/** Tries before settling for the closest grade found. */
+const ATTEMPTS = 40;
+
+/**
+ * Makes a random puzzle with exactly one solution, graded by grade.ts. Hard
+ * puzzles come from plain generation (common enough to just retry); easier
+ * ones come from nudging borders until simpler techniques are enough.
+ */
+export function generatePuzzle(level: Level, difficulty: Difficulty = 'medium', rng: Rng = Math.random): Puzzle {
+  const { size, stars: k } = LEVELS[level];
+  const want = TIER_OF[difficulty];
+  let best: { stars: boolean[]; regions: number[]; tier: Tier } | null = null;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    let stars: boolean[], regions: number[];
+    if (want === 3) {
+      ({ stars, regions } = anyPuzzle(size, k, rng));
+    } else {
+      const s = randomStars(size, k, rng);
+      const r = s && regionsAround(size, k, s, rng);
+      if (!s || !r || !climbTo(size, k, s, r, want, rng)) continue;
+      stars = s;
+      regions = r;
+    }
+    const tier = gradeStarBattle(size, k, regions);
+    if (tier === null) continue;
+    // Prefer the asked grade, then the closest below it, then anything.
+    const rank = (t: Tier) => (t === want ? 0 : t < want ? want - t : 10 + t);
+    if (!best || rank(tier) < rank(best.tier)) best = { stars, regions, tier };
+    if (tier === want) break;
+  }
+  if (!best) {
+    const { stars, regions } = anyPuzzle(size, k, rng);
+    return { size, stars: k, regions, solution: stars, difficulty: 'hard' };
+  }
+  return { size, stars: k, regions: best.regions, solution: best.stars, difficulty: DIFFICULTY_OF[best.tier] };
 }
 
 export type Mark = 'empty' | 'dot' | 'star';

@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, countSolutions, findMistakes, generatePuzzle, isSolved, randomStars, regionsAround, solve, type Level, type Mark } from './logic';
+import { gradeStarBattle, logicSolve } from './grade';
+import {
+  DIFFICULTIES,
+  LEVELS,
+  countSolutions,
+  findMistakes,
+  generatePuzzle,
+  isSolved,
+  randomStars,
+  regionsAround,
+  solve,
+  type Difficulty,
+  type Level,
+  type Mark,
+  type Puzzle,
+} from './logic';
 
 const toMarks = (stars: boolean[]): Mark[] => stars.map((s) => (s ? 'star' : 'empty'));
 
@@ -22,17 +37,38 @@ function connected(size: number, regions: number[], g: number): boolean {
 
 describe('star battle generator', () => {
   for (const level of Object.keys(LEVELS) as Level[]) {
-    it(`makes ${level} puzzles with exactly one solution and connected regions`, () => {
-      for (let t = 0; t < 8; t++) {
-        const p = generatePuzzle(level);
-        expect(p.size).toBe(LEVELS[level].size);
-        expect(new Set(p.regions)).toEqual(new Set([...Array(p.size).keys()]));
-        for (let g = 0; g < p.size; g++) expect(connected(p.size, p.regions, g)).toBe(true);
-        expect(isSolved(p, toMarks(p.solution))).toBe(true);
-        expect(countSolutions(p.size, p.stars, p.regions, 3)).toBe(1);
+    it(`makes ${level} puzzles of each grade with one solution and connected regions`, () => {
+      for (const difficulty of Object.keys(DIFFICULTIES) as Difficulty[]) {
+        for (let t = 0; t < (level === 'large' ? 1 : 3); t++) {
+          const p = generatePuzzle(level, difficulty);
+          expect(p.size).toBe(LEVELS[level].size);
+          expect(new Set(p.regions)).toEqual(new Set([...Array(p.size).keys()]));
+          for (let g = 0; g < p.size; g++) expect(connected(p.size, p.regions, g)).toBe(true);
+          expect(isSolved(p, toMarks(p.solution))).toBe(true);
+          expect(countSolutions(p.size, p.stars, p.regions, 3)).toBe(1);
+          // The grade is real, and the logic solve finds the same stars.
+          const tier = gradeStarBattle(p.size, p.stars, p.regions);
+          const want = ({ easy: 1, medium: 2, hard: 3 } as const)[p.difficulty];
+          expect(tier).toBe(want);
+          if (want > 1) expect(logicSolve(p.size, p.stars, p.regions, (want - 1) as 1 | 2).solved).toBe(false);
+          expect(logicSolve(p.size, p.stars, p.regions).stars).toEqual(p.solution);
+        }
       }
-    });
+    }, 60000);
   }
+
+  it('grading only rules out cells that no solution needs', () => {
+    // Random layouts, often with many solutions: every star the logic solver
+    // finds must be one of the stars the regions were built around.
+    for (let t = 0; t < 60; t++) {
+      const [size, k] = t % 2 ? [8, 1] : [10, 2];
+      const stars = randomStars(size, k, Math.random)!;
+      const regions = regionsAround(size, k, stars, Math.random);
+      if (!regions) continue;
+      const r = logicSolve(size, k, regions, 3);
+      expect(r.stars.every((s, i) => !s || stars[i])).toBe(true);
+    }
+  });
 
   it('the solver finds the layout regions were built around', () => {
     for (let t = 0; t < 30; t++) {
@@ -51,11 +87,12 @@ describe('star battle generator', () => {
 
 describe('star battle rules', () => {
   // A 4x4 one-star puzzle; each row of the picture is a row of region numbers.
-  const puzzle = {
+  const puzzle: Puzzle = {
     size: 4,
     stars: 1,
     regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3],
     solution: [],
+    difficulty: 'easy',
   };
 
   it('flags stars that touch, even diagonally', () => {

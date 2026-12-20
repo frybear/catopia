@@ -6,9 +6,7 @@
   import type { Difficulty } from './games/minesweeper/logic';
   import Trivia from './games/trivia/Trivia.svelte';
   import StarBattle from './games/starbattle/StarBattle.svelte';
-  import type { Level as StarBattleLevel } from './games/starbattle/logic';
   import Sudoku from './games/sudoku/Sudoku.svelte';
-  import type { Variant as SudokuVariant } from './games/sudoku/types';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
   import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
@@ -127,11 +125,11 @@
     <div class="screen"><Trivia highScore={highScores.trivia} onFinish={recordTriviaScore} /></div>
   {:else if screen === 'sudoku'}
     <div class="screen">
-      <Sudoku {bestTimes} onWin={(v: SudokuVariant, s: number) => recordBestTime(`sudoku:${v}`, s)} />
+      <Sudoku {bestTimes} onWin={recordBestTime} />
     </div>
   {:else if screen === 'starbattle'}
     <div class="screen">
-      <StarBattle {bestTimes} onWin={(level: StarBattleLevel, s: number) => recordBestTime(`starbattle:${level}`, s)} />
+      <StarBattle {bestTimes} onWin={recordBestTime} />
     </div>
   {/if}
 

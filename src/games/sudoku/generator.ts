@@ -2,12 +2,21 @@
 //  1. a random complete grid (the answer),
 //  2. lines, dots or cages that fit that answer,
 //  3. start with every digit given, and take givens away one at a time,
-//     keeping each removal only if the solver proves there is still exactly
-//     one solution. Each check has a work budget; a check that runs out keeps
-//     its given, so the result is always unique and generation stays quick.
+//     keeping each removal only if the puzzle can still be solved by logic
+//     (see grade.ts) at the asked difficulty. That also proves the solution
+//     is unique.
 
-import { isProvenUnique, randomGrid } from './solver';
-import { col, row, type Constraint, type ConstraintType, type SudokuPuzzle, type Variant } from './types';
+import { logicSolve, type Tier } from './grade';
+import { randomGrid } from './solver';
+import {
+  col,
+  row,
+  type Constraint,
+  type ConstraintType,
+  type Difficulty,
+  type SudokuPuzzle,
+  type Variant,
+} from './types';
 
 type Rng = () => number;
 
@@ -193,17 +202,45 @@ export function constraintsFor(variant: Variant, g: number[], rng: Rng): Constra
   return out;
 }
 
-/** Guesses allowed per uniqueness check while removing givens. */
-const GUESS_BUDGET = 400;
+export const TIER_OF: Record<Difficulty, Tier> = { easy: 1, medium: 2, hard: 3 };
 
-export function generateSudoku(variant: Variant, rng: Rng = Math.random): SudokuPuzzle {
-  const solution = randomGrid(rng);
-  const constraints = constraintsFor(variant, solution, rng);
-  const givens = [...solution];
-  for (const i of shuffle([...Array(81).keys()], rng)) {
-    givens[i] = 0;
-    if (!isProvenUnique(givens, constraints, GUESS_BUDGET)) givens[i] = solution[i];
+/** Givens put back after removal, so easier puzzles also start with more digits. */
+const EXTRA_GIVENS: Record<Difficulty, number> = { easy: 10, medium: 4, hard: 0 };
+
+/** Fresh grids to try before settling for the closest grade found. */
+const ATTEMPTS = 12;
+
+/**
+ * Makes a puzzle of the asked difficulty. Givens are removed one at a time,
+ * each removal kept only while the puzzle stays solvable with techniques up to
+ * that difficulty, which also keeps the solution unique. If the result turns
+ * out easier than asked, it tries again with a fresh grid.
+ */
+export function generateSudoku(variant: Variant, difficulty: Difficulty = 'medium', rng: Rng = Math.random): SudokuPuzzle {
+  const want = TIER_OF[difficulty];
+  let best: { givens: number[]; constraints: Constraint[]; solution: number[]; tier: Tier } | null = null;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const solution = randomGrid(rng);
+    const constraints = constraintsFor(variant, solution, rng);
+    const givens = [...solution];
+    for (const i of shuffle([...Array(81).keys()], rng)) {
+      givens[i] = 0;
+      if (!logicSolve(givens, constraints, want).solved) givens[i] = solution[i];
+    }
+    // Easier grades also get a few givens back, as long as the grade holds.
+    let tier = logicSolve(givens, constraints, want).tier;
+    const extra = shuffle(givens.flatMap((d, i) => (d ? [] : [i])), rng).slice(0, EXTRA_GIVENS[difficulty]);
+    for (const i of extra) {
+      givens[i] = solution[i];
+      const after = logicSolve(givens, constraints, want).tier;
+      if (after < tier) givens[i] = 0;
+    }
+    tier = logicSolve(givens, constraints, want).tier;
+    if (!best || tier > best.tier) best = { givens, constraints, solution, tier };
+    if (tier === want) break;
   }
-
-  return { variant, givens, constraints, solution };
+  const { givens, constraints, solution, tier } = best!;
+  return { variant, difficulty: DIFFICULTY_OF[tier], givens, constraints, solution };
 }
+
+const DIFFICULTY_OF: Record<Tier, Difficulty> = { 1: 'easy', 2: 'medium', 3: 'hard' };

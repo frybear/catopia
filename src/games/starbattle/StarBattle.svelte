@@ -1,14 +1,25 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { LEVELS, findMistakes, generatePuzzle, isSolved, type Level, type Mark, type Puzzle } from './logic';
+  import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import {
+    DIFFICULTIES,
+    LEVELS,
+    findMistakes,
+    generatePuzzle,
+    isSolved,
+    type Difficulty,
+    type Level,
+    type Mark,
+    type Puzzle,
+  } from './logic';
 
   let {
     bestTimes,
     onWin,
   }: {
     bestTimes: Record<string, number>;
-    /** Called once per solved puzzle, with the time in seconds. */
-    onWin: (level: Level, seconds: number) => void;
+    /** Called once per solved puzzle, with its best-time key and the time in seconds. */
+    onWin: (key: string, seconds: number) => void;
   } = $props();
 
   const REGION_COLORS = [
@@ -16,8 +27,13 @@
     '#d8e4ff', '#e7dafc', '#fbdcf0', '#efe2cf', '#dde6e9',
   ];
 
-  let level = $state<Level>('easy');
-  const first = generatePuzzle('easy');
+  let level = $state<Level>('small');
+  let difficulty = $state<Difficulty>('easy');
+  const first = generatePuzzle('small', 'easy');
+  prefetch({ game: 'starbattle', level: 'small', difficulty: 'easy' });
+  /** True while a new puzzle is being made. */
+  let loading = $state(false);
+  let request = 0;
   let puzzle = $state<Puzzle>(first);
   let marks = $state<Mark[]>(blank(first));
   let history = $state<Mark[][]>([]);
@@ -33,9 +49,15 @@
     return new Array(p.size * p.size).fill('empty');
   }
 
-  function newPuzzle(l: Level = level) {
+  async function newPuzzle(l: Level = level, d: Difficulty = difficulty) {
     level = l;
-    puzzle = generatePuzzle(l);
+    difficulty = d;
+    const mine = ++request;
+    loading = true;
+    const next = await nextPuzzle({ game: 'starbattle', level: l, difficulty: d });
+    if (mine !== request) return; // a newer request replaced this one
+    loading = false;
+    puzzle = next;
     marks = blank(puzzle);
     history = [];
     startedAt = null;
@@ -48,7 +70,13 @@
   const seconds = $derived(
     startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)),
   );
-  const best = $derived(bestTimes[`starbattle:${level}`]);
+  /** Best times are kept per board size and the grade the puzzle actually got. */
+  const timeKey = $derived(`starbattle:${puzzleLevel(puzzle)}:${puzzle.difficulty}`);
+  const best = $derived(bestTimes[timeKey]);
+
+  function puzzleLevel(p: Puzzle): Level {
+    return (Object.keys(LEVELS) as Level[]).find((l) => LEVELS[l].size === p.size && LEVELS[l].stars === p.stars)!;
+  }
   const starsPlaced = $derived(marks.filter((m) => m === 'star').length);
 
   /** Thick lines where a cell meets a different region (the board's own border is the outer edge). */
@@ -67,7 +95,7 @@
 
   /** Records the marks for undo, then applies a change. */
   function change(update: (next: Mark[]) => void) {
-    if (solved) return;
+    if (solved || loading) return;
     const next = [...marks];
     update(next);
     if (next.every((m, i) => m === marks[i])) return;
@@ -78,7 +106,7 @@
       solvedAt = performance.now();
       const time = Math.round(((solvedAt - startedAt) / 1000) * 10) / 10;
       lastWin = { seconds: time, best: best === undefined || time < best };
-      onWin(level, time);
+      onWin(timeKey, time);
     }
   }
 
@@ -104,7 +132,7 @@
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0 || solved) return;
+    if (e.button !== 0 || solved || loading) return;
     const i = cellAt(e);
     if (i === null) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -147,12 +175,17 @@
 
 <div class="game">
   <div class="bar">
-    <div class="group" role="group" aria-label="Difficulty">
-      {#each Object.entries(LEVELS) as [id, l] (id)}
-        <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>
-          {l.label} <small>{l.size}×{l.size}{l.stars > 1 ? `, ${l.stars}★` : ''}</small>
-        </button>
-      {/each}
+    <div class="pickers">
+      <div class="group" role="group" aria-label="Board size">
+        {#each Object.entries(LEVELS) as [id, l] (id)}
+          <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
+        {/each}
+      </div>
+      <div class="group" role="group" aria-label="Difficulty">
+        {#each Object.entries(DIFFICULTIES) as [id, label] (id)}
+          <button class={{ on: id === difficulty }} onclick={() => newPuzzle(level, id as Difficulty)}>{label}</button>
+        {/each}
+      </div>
     </div>
     <div class="stats">
       <span title="Stars placed">★ {starsPlaced}/{puzzle.size * puzzle.stars}</span>
@@ -167,9 +200,14 @@
   </div>
 
   <p class="hint">
-    {#if solved}
+    {#if loading}
+      Making a puzzle…
+    {:else if solved}
       <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
     {:else}
+      {#if puzzle.difficulty !== difficulty}
+        <i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>
+      {/if}
       Place <b>{puzzle.stars === 1 ? 'one star' : `${puzzle.stars} stars`}</b> in every row, column and outlined area.
       Stars can't touch, not even diagonally. Tap once for a dot (no star here), twice for a star. Drag to dot
       lots of squares; right-click places a star.
@@ -178,7 +216,7 @@
 
   <div class="scroll">
     <div
-      class={['board', { solved }]}
+      class={['board', { solved, loading }]}
       style:--size={puzzle.size}
       role="grid"
       aria-label="Star Battle board"
@@ -233,6 +271,15 @@
     gap: 0.4rem;
     align-items: center;
   }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+  }
+  .board.loading {
+    opacity: 0.4;
+    pointer-events: none;
+  }
   .stats {
     gap: 1rem;
     font-weight: bold;
@@ -240,10 +287,6 @@
   }
   .best {
     color: #c78a1c;
-  }
-  small {
-    opacity: 0.65;
-    font-size: 0.75em;
   }
   button.on {
     background: #ffe08a;

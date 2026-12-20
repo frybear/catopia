@@ -6,9 +6,9 @@
 
 import { box, col, row, type Constraint } from './types';
 
-const ALL = 0x1ff;
-const bit = (d: number) => 1 << (d - 1);
-const popcount = (m: number) => {
+export const ALL = 0x1ff;
+export const bit = (d: number) => 1 << (d - 1);
+export const popcount = (m: number) => {
   let n = 0;
   while (m) {
     m &= m - 1;
@@ -16,16 +16,16 @@ const popcount = (m: number) => {
   }
   return n;
 };
-const lowest = (m: number) => 31 - Math.clz32(m & -m) + 1; // smallest digit in m
+export const lowest = (m: number) => 31 - Math.clz32(m & -m) + 1; // smallest digit in m
 const highest = (m: number) => 31 - Math.clz32(m) + 1; // largest digit in m
-const digitsOf = (m: number) => {
+export const digitsOf = (m: number) => {
   const out: number[] = [];
   for (let d = 1; d <= 9; d++) if (m & bit(d)) out.push(d);
   return out;
 };
 
 /** The 27 rows, columns and boxes. */
-const UNITS: number[][] = [];
+export const UNITS: number[][] = [];
 for (let k = 0; k < 9; k++) {
   UNITS.push([...Array(9).keys()].map((j) => k * 9 + j));
   UNITS.push([...Array(9).keys()].map((j) => j * 9 + k));
@@ -190,43 +190,23 @@ export function satisfies(c: Constraint, grid: ArrayLike<number>): boolean {
   }
 }
 
-export interface SolveOptions {
-  /** Stop after this many solutions. */
-  limit?: number;
-  /** Shuffle guesses, to make random grids. */
-  rng?: () => number;
-  /** Give up after this many guesses; the result then says `complete: false`. */
-  maxGuesses?: number;
+/** Cells that must all differ: rows, columns, boxes, plus renban lines and killer cages. */
+export function distinctGroups(constraints: Constraint[]): number[][] {
+  return [...UNITS, ...constraints.flatMap((c) => (c.type === 'renban' || c.type === 'killer' ? [c.cells] : []))];
 }
 
-export interface SolveResult {
-  solutions: number[][];
-  /** False if the search gave up before finishing. */
-  complete: boolean;
-}
-
-/** Finds up to `limit` solutions (as 81-digit arrays). */
-export function solveSudoku(givens: ArrayLike<number>, constraints: Constraint[], opts: SolveOptions = {}): number[][] {
-  return searchSudoku(givens, constraints, opts).solutions;
-}
-
-export function searchSudoku(givens: ArrayLike<number>, constraints: Constraint[], opts: SolveOptions = {}): SolveResult {
-  const limit = opts.limit ?? 2;
-  let guessesLeft = opts.maxGuesses ?? Infinity;
-  let complete = true;
-  const rng = opts.rng;
+/**
+ * The basic deductions, repeated until nothing changes: a solved cell's digit
+ * leaves its groups, a digit with one place left in a unit goes there, and each
+ * constraint trims candidates. Returns false on a contradiction.
+ */
+export function propagator(constraints: Constraint[]): (cand: Int32Array) => boolean {
   const pruners = constraints.map(pruner);
-  // Cells that must all differ: rows, columns, boxes, plus renban lines and killer cages.
-  const groups = [
-    ...UNITS,
-    ...constraints.flatMap((c) => (c.type === 'renban' || c.type === 'killer' ? [c.cells] : [])),
-  ];
+  const groups = distinctGroups(constraints);
   const groupsOf: number[][] = Array.from({ length: 81 }, () => []);
   groups.forEach((g, gi) => g.forEach((i) => groupsOf[i].push(gi)));
 
-  const solutions: number[][] = [];
-
-  const propagate = (cand: Int32Array): boolean => {
+  return (cand: Int32Array): boolean => {
     for (let changed = true; changed; ) {
       changed = false;
       // A solved cell's digit leaves every group it is in.
@@ -270,6 +250,35 @@ export function searchSudoku(givens: ArrayLike<number>, constraints: Constraint[
     }
     return true;
   };
+}
+
+export interface SolveOptions {
+  /** Stop after this many solutions. */
+  limit?: number;
+  /** Shuffle guesses, to make random grids. */
+  rng?: () => number;
+  /** Give up after this many guesses; the result then says `complete: false`. */
+  maxGuesses?: number;
+}
+
+export interface SolveResult {
+  solutions: number[][];
+  /** False if the search gave up before finishing. */
+  complete: boolean;
+}
+
+/** Finds up to `limit` solutions (as 81-digit arrays). */
+export function solveSudoku(givens: ArrayLike<number>, constraints: Constraint[], opts: SolveOptions = {}): number[][] {
+  return searchSudoku(givens, constraints, opts).solutions;
+}
+
+export function searchSudoku(givens: ArrayLike<number>, constraints: Constraint[], opts: SolveOptions = {}): SolveResult {
+  const limit = opts.limit ?? 2;
+  let guessesLeft = opts.maxGuesses ?? Infinity;
+  let complete = true;
+  const rng = opts.rng;
+  const propagate = propagator(constraints);
+  const solutions: number[][] = [];
 
   const search = (cand: Int32Array) => {
     if (solutions.length >= limit || !propagate(cand)) return;

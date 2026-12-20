@@ -1,16 +1,25 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { nextPuzzle, prefetch } from '../../lib/puzzles';
   import { generateSudoku } from './generator';
   import { findConflicts } from './mistakes';
-  import { col, row, type Constraint, type ConstraintType, type SudokuPuzzle, type Variant } from './types';
+  import {
+    col,
+    row,
+    type Constraint,
+    type ConstraintType,
+    type Difficulty,
+    type SudokuPuzzle,
+    type Variant,
+  } from './types';
 
   let {
     bestTimes,
     onWin,
   }: {
     bestTimes: Record<string, number>;
-    /** Called once per solved puzzle, with the time in seconds. */
-    onWin: (variant: Variant, seconds: number) => void;
+    /** Called once per solved puzzle, with its best-time key and the time in seconds. */
+    onWin: (key: string, seconds: number) => void;
   } = $props();
 
   const VARIANTS: { id: Variant; label: string }[] = [
@@ -33,8 +42,15 @@
     killer: 'Dashed cages: digits don’t repeat and add up to the small number.',
   };
 
+  const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
   let variant = $state<Variant>('classic');
-  const first = generateSudoku('classic');
+  let difficulty = $state<Difficulty>('easy');
+  const first = generateSudoku('classic', 'easy');
+  prefetch({ game: 'sudoku', variant: 'classic', difficulty: 'easy' });
+  /** True while a new puzzle is being made. */
+  let loading = $state(false);
+  let request = 0;
   let puzzle = $state<SudokuPuzzle>(first);
   let entries = $state<number[]>(new Array(81).fill(0));
   /** Pencil marks: bit d-1 set means digit d is noted. */
@@ -50,9 +66,16 @@
   const ticker = setInterval(() => (now = performance.now()), 250);
   onDestroy(() => clearInterval(ticker));
 
-  function newPuzzle(v: Variant = variant) {
+  async function newPuzzle(v: Variant = variant, d: Difficulty = difficulty) {
     variant = v;
-    puzzle = generateSudoku(v);
+    difficulty = d;
+    const mine = ++request;
+    loading = true;
+    selected = [];
+    const next = await nextPuzzle({ game: 'sudoku', variant: v, difficulty: d });
+    if (mine !== request) return; // a newer request replaced this one
+    loading = false;
+    puzzle = next;
     entries = new Array(81).fill(0);
     notes = new Array(81).fill(0);
     selected = [];
@@ -68,7 +91,9 @@
   const seconds = $derived(
     startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)),
   );
-  const best = $derived(bestTimes[`sudoku:${variant}`]);
+  /** Best times are kept per variant and the grade the puzzle actually got. */
+  const timeKey = $derived(`sudoku:${puzzle.variant}:${puzzle.difficulty}`);
+  const best = $derived(bestTimes[timeKey]);
   const ruleTypes = $derived([...new Set(puzzle.constraints.map((c) => c.type))]);
   /** The digit in the one selected cell, to highlight the same digit elsewhere. */
   const focusDigit = $derived(selected.length === 1 ? grid[selected[0]] : 0);
@@ -78,7 +103,7 @@
   // ---- editing -------------------------------------------------------------
 
   function edit(update: (e: number[], n: number[]) => void) {
-    if (solved) return;
+    if (solved || loading) return;
     const e = [...entries], n = [...notes];
     update(e, n);
     if (e.every((x, i) => x === entries[i]) && n.every((x, i) => x === notes[i])) return;
@@ -92,7 +117,7 @@
       selected = [];
       const time = Math.round(((solvedAt - startedAt) / 1000) * 10) / 10;
       lastWin = { seconds: time, best: best === undefined || time < best };
-      onWin(variant, time);
+      onWin(timeKey, time);
     }
   }
 
@@ -153,7 +178,7 @@
 
   function onPointerDown(e: PointerEvent) {
     const i = cellAt(e);
-    if (i === null || solved) return;
+    if (i === null || solved || loading) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragging = true;
     if (e.ctrlKey || e.metaKey || e.shiftKey) {
@@ -265,6 +290,11 @@
         <button class={{ on: v.id === variant }} onclick={() => newPuzzle(v.id)}>{v.label}</button>
       {/each}
     </div>
+    <div class="group" role="group" aria-label="Difficulty">
+      {#each Object.entries(DIFFICULTIES) as [id, label] (id)}
+        <button class={{ on: id === difficulty }} onclick={() => newPuzzle(variant, id as Difficulty)}>{label}</button>
+      {/each}
+    </div>
     <div class="stats">
       <span title="Time">⏱ {seconds}s</span>
       {#if best !== undefined}<span class="best" title="Your best time">Best {best}s</span>{/if}
@@ -273,9 +303,14 @@
   </div>
 
   <div class="rules">
-    {#if solved}
+    {#if loading}
+      <p>Making a puzzle…</p>
+    {:else if solved}
       <p><b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}</p>
     {:else}
+      {#if puzzle.difficulty !== difficulty}
+        <p><i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i></p>
+      {/if}
       <p>Fill every row, column and 3×3 box with the digits 1 to 9.</p>
       {#each ruleTypes as t (t)}<p>{RULES[t]}</p>{/each}
     {/if}
@@ -283,7 +318,7 @@
 
   <div class="play">
     <div
-      class={['board', { solved, cages: hasCages }]}
+      class={['board', { solved, loading, cages: hasCages }]}
       role="grid"
       aria-label="Sudoku board"
       tabindex="-1"
@@ -429,6 +464,10 @@
   }
 
   /* ---- board ---- */
+  .board.loading {
+    opacity: 0.4;
+    pointer-events: none;
+  }
   .board {
     --cell: clamp(32px, calc((100vw - 2.5rem) / 9), 56px);
     position: relative;
