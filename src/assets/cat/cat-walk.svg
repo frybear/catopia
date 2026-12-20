@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
   <defs>
-    <filter id="wobble">
-      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/>
-      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3">
+        <animate attributeName="seed" values="3;8;13" dur="0.5s" calcMode="discrete" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" scale="7"/>
     </filter>
     <!-- one leg: hip at origin, hangs down -->
     <g id="leg"><rect x="-12" y="-10" width="24" height="68" rx="12"/></g>
@@ -15,6 +17,8 @@
       @keyframes fB { 0% {opacity:0} 25% {opacity:1} 50% {opacity:0} 75% {opacity:1} 100% {opacity:1} }
       @keyframes fC { 0% {opacity:0} 50% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
       @keyframes bob { 0% {transform:translateY(0)} 25% {transform:translateY(-4px)} 50% {transform:translateY(0)} 75% {transform:translateY(-4px)} 100% {transform:translateY(-4px)} }
+      /* Two faces: the game shows the derpy one for rare cats. */
+      .derp { display: none; }
     </style>
   </defs>
   <ellipse cx="200" cy="262" rx="120" ry="9" fill="#2b2b2b" opacity="0.08"/>
@@ -36,18 +40,41 @@
       </g>
       <!-- body -->
       <path d="M110 170 C110 135 150 125 200 125 C255 125 290 140 290 175 C290 210 250 220 200 220 C150 220 110 205 110 170 Z" fill="#ffd9a8"/>
-      <path d="M170 128 l6 18 M190 126 l3 20 M210 126 l0 20" stroke-width="3.5" fill="none"/>
+      <path class="stripes" d="M170 128 l6 18 M190 126 l3 20 M210 126 l0 20" stroke-width="3.5" fill="none"/>
       <!-- head -->
       <path d="M268 100 L262 48 L298 76 Z" fill="#ffd9a8"/>
+      <g class="cute">
       <path d="M312 78 L338 50 L340 102 Z" fill="#ffd9a8"/>
       <path d="M318 80 L334 62 L336 94" fill="#ffb3c1" stroke-width="3"/>
+      </g>
+      <g class="derp">
+      <path d="M312 78 L334 56 L340 102 Z" fill="#ffd9a8"/>
+      <path d="M334 56 L360 66 L342 76 Z" fill="#ffd9a8"/>
+      <path d="M318 82 L332 66 L336 94" fill="#ffb3c1" stroke-width="3"/>
+      </g>
       <path d="M300 70 C350 70 362 105 358 128 C354 155 330 168 300 168 C268 168 245 155 242 125 C240 95 262 70 300 70 Z" fill="#ffd9a8"/>
-      <ellipse cx="320" cy="115" rx="10" ry="13" fill="#2b2b2b"/>
+      <g class="cute">
+      <ellipse class="eye" cx="320" cy="115" rx="10" ry="13" fill="#2b2b2b"/>
       <circle cx="324" cy="109" r="3.5" fill="#fff" stroke="none"/>
+      </g>
+      <g class="derp">
+      <circle class="eye-white" cx="344" cy="104" r="9" fill="#ffffff"/>
+      <circle cx="348" cy="101" r="3.5" fill="#2b2b2b"/>
+      <circle class="eye-white" cx="316" cy="114" r="17" fill="#ffffff"/>
+      <circle cx="324" cy="121" r="7.5" fill="#2b2b2b"/>
+      <circle cx="326" cy="118" r="2.5" fill="#fff" stroke="none"/>
+      </g>
       <ellipse cx="318" cy="142" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>
       <path d="M350 128 L360 128 L355 135 Z" fill="#ff8fa3" stroke-width="3"/>
+      <g class="cute">
       <path d="M355 135 C355 143 346 146 342 140" stroke-width="3" fill="none"/>
       <path d="M340 132 L378 126 M340 140 L378 142" stroke-width="2.5" fill="none"/>
+      </g>
+      <g class="derp">
+      <path d="M349 139 C347 152 359 155 360 141" fill="#ff8fa3" stroke-width="3"/>
+      <path d="M355 135 C355 143 346 146 340 139" stroke-width="3" fill="none"/>
+      <path d="M340 132 L362 124 L380 128 M340 140 L378 146" stroke-width="2.5" fill="none"/>
+      </g>
     </g>
 
     <!-- near legs (in front of body) -->
