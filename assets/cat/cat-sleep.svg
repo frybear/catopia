@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <filter id="wobble">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    </filter>
+    <path id="z" d="M0 0 H14 L0 16 H14"/>
+    <style>
+      * { animation-duration: 3s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
+      .breathe { animation-name: breathe; transform-box: fill-box; transform-origin: 50% 100%; }
+      .z1 { animation-name: z1; } .z2 { animation-name: z2; } .z3 { animation-name: z3; }
+      /* 4 frames, 0.75s each */
+      @keyframes breathe { 0% {transform:scale(1,1)} 25% {transform:scale(1.02,1.07)} 50% {transform:scale(1,1)} 75% {transform:scale(1.02,1.07)} 100% {transform:scale(1.02,1.07)} }
+      @keyframes z1 { 0% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
+      @keyframes z2 { 0% {opacity:0} 25% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
+      @keyframes z3 { 0% {opacity:0} 50% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
+    </style>
+  </defs>
+  <rect width="400" height="300" fill="#fffaf0"/>
+  <ellipse cx="210" cy="252" rx="150" ry="10" fill="#2b2b2b" opacity="0.08"/>
+  <g filter="url(#wobble)" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <!-- curled body (breathes) -->
+    <g class="breathe">
+      <path d="M150 245 C120 175 150 140 225 140 C300 140 340 180 335 220 C332 240 320 248 300 248 Z" fill="#ffd9a8"/>
+      <path d="M215 144 l4 20 M240 143 l0 20 M265 147 l-4 19" stroke-width="3.5" fill="none"/>
+    </g>
+    <!-- tail wrapped around the front -->
+    <path d="M318 238 C300 262 210 266 150 254 C130 250 128 238 145 236 C200 242 260 244 300 230" fill="#ffd9a8"/>
+    <path d="M200 252 l2 -12 M230 253 l0 -12" stroke-width="3" fill="none"/>
+    <!-- front paws under chin -->
+    <ellipse cx="160" cy="240" rx="26" ry="11" fill="#ffd9a8"/>
+    <!-- head resting -->
+    <path d="M88 170 L84 112 L122 140 Z" fill="#ffd9a8"/>
+    <path d="M182 150 L196 100 L150 128 Z" fill="#ffd9a8"/>
+    <path d="M94 155 L92 124 L114 141" fill="#ffb3c1" stroke-width="3"/>
+    <path d="M180 140 L189 112 L162 128" fill="#ffb3c1" stroke-width="3"/>
+    <path d="M140 125 C195 125 210 160 205 190 C200 222 170 232 140 232 C110 232 80 222 76 190 C72 158 88 125 140 125 Z" fill="#ffd9a8"/>
+    <path d="M128 130 l4 14 M142 128 v15 M156 131 l-4 14" stroke-width="3" fill="none"/>
+    <!-- closed eyes -->
+    <path d="M100 180 C106 188 120 188 126 180 M156 180 C162 188 176 188 182 180" fill="none"/>
+    <ellipse cx="98" cy="202" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>
+    <ellipse cx="184" cy="202" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>
+    <path d="M135 196 L147 196 L141 203 Z" fill="#ff8fa3" stroke-width="3"/>
+    <path d="M141 203 C141 210 133 212 130 207 M141 203 C141 210 149 212 152 207" stroke-width="3" fill="none"/>
+    <!-- zzz -->
+    <g fill="none" stroke="#7a8cc2" stroke-width="3.5">
+      <use class="z1" href="#z" transform="translate(205 100) scale(0.8)"/>
+      <use class="z2" href="#z" transform="translate(228 70) scale(1.1)"/>
+      <use class="z3" href="#z" transform="translate(258 32) scale(1.4)"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
+  <defs>
+    <filter id="wobble">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    </filter>
+  </defs>
+  <rect width="400" height="400" fill="#fffaf0"/>
+  <g filter="url(#wobble)" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- tail -->
+    <path d="M270 310 C330 300 350 250 320 220 C305 205 290 220 300 232" fill="none"/>
+    <!-- body -->
+    <path d="M130 330 C110 260 140 220 200 220 C260 220 290 260 270 330 Z" fill="#ffd9a8"/>
+    <!-- belly -->
+    <path d="M170 325 C165 280 180 260 200 260 C220 260 235 280 230 325" fill="#fff3e0"/>
+    <!-- paws -->
+    <ellipse cx="170" cy="332" rx="22" ry="12" fill="#ffd9a8"/>
+    <ellipse cx="230" cy="332" rx="22" ry="12" fill="#ffd9a8"/>
+    <path d="M163 328 v8 M172 328 v8 M223 328 v8 M232 328 v8" stroke-width="2.5"/>
+    <!-- ears -->
+    <path d="M118 140 L112 62 L170 105 Z" fill="#ffd9a8"/>
+    <path d="M282 140 L288 62 L230 105 Z" fill="#ffd9a8"/>
+    <path d="M125 120 L122 80 L152 103" fill="#ffb3c1" stroke-width="3"/>
+    <path d="M275 120 L278 80 L248 103" fill="#ffb3c1" stroke-width="3"/>
+    <!-- head -->
+    <path d="M200 95 C275 95 305 140 300 180 C295 225 250 240 200 240 C150 240 105 225 100 180 C95 140 125 95 200 95 Z" fill="#ffd9a8"/>
+    <!-- stripes -->
+    <path d="M185 102 l5 18 M200 99 v20 M215 102 l-5 18" stroke-width="3.5"/>
+    <!-- eyes -->
+    <ellipse cx="160" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
+    <ellipse cx="240" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
+    <circle cx="165" cy="163" r="4.5" fill="#fff" stroke="none"/>
+    <circle cx="245" cy="163" r="4.5" fill="#fff" stroke="none"/>
+    <circle cx="156" cy="176" r="2" fill="#fff" stroke="none"/>
+    <circle cx="236" cy="176" r="2" fill="#fff" stroke="none"/>
+    <!-- blush -->
+    <ellipse cx="135" cy="198" rx="14" ry="8" fill="#ffadbb" stroke="none" opacity="0.8"/>
+    <ellipse cx="265" cy="198" rx="14" ry="8" fill="#ffadbb" stroke="none" opacity="0.8"/>
+    <!-- nose + mouth -->
+    <path d="M193 188 L207 188 L200 196 Z" fill="#ff8fa3" stroke-width="3"/>
+    <path d="M200 196 C200 206 188 210 183 202 M200 196 C200 206 212 210 217 202" stroke-width="3"/>
+    <!-- whiskers -->
+    <path d="M128 182 L90 175 M128 192 L88 194 M272 182 L310 175 M272 192 L312 194" stroke-width="2.5"/>
+  </g>
+  <!-- doodle sparkles -->
+  <g stroke="#f4a261" stroke-width="3" stroke-linecap="round" fill="none" filter="url(#wobble)">
+    <path d="M60 80 v20 M50 90 h20"/>
+    <path d="M340 110 v16 M332 118 h16"/>
+    <path d="M70 290 c-10 -14 10 -20 10 -6 c0 -14 20 -8 10 6 l-10 12 z" fill="#ffadbb" stroke="#e76f8a"/>
+  </g>
+</svg>
