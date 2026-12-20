@@ -4,6 +4,7 @@
   import SaveDialog from './lib/SaveDialog.svelte';
   import Minesweeper from './games/minesweeper/Minesweeper.svelte';
   import type { Difficulty } from './games/minesweeper/logic';
+  import Trivia from './games/trivia/Trivia.svelte';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
   import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
@@ -12,7 +13,9 @@
   let cats = $state<LiveCat[]>(initialSave.cats.map((c) => wake(c)));
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
-  let screen = $state<'room' | 'minesweeper'>('room');
+  let highScores = $state<Record<string, number>>(initialSave.highScores);
+  let screen = $state<'room' | 'minesweeper' | 'trivia'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -23,6 +26,7 @@
       updatedAt: Date.now(),
       cats: cats.map((c) => $state.snapshot(c.data)),
       bestTimes: $state.snapshot(bestTimes),
+      highScores: $state.snapshot(highScores),
       settings: $state.snapshot(settings),
     };
   }
@@ -45,6 +49,7 @@
   function importSave(data: SaveData) {
     cats = data.cats.map((c) => wake(c));
     bestTimes = data.bestTimes;
+    highScores = data.highScores;
     settings = data.settings;
     persist();
   }
@@ -52,6 +57,11 @@
   function recordWin(difficulty: Difficulty, seconds: number) {
     const key = `minesweeper:${difficulty}`;
     if (bestTimes[key] === undefined || seconds < bestTimes[key]) bestTimes[key] = seconds;
+    persist();
+  }
+
+  function recordTriviaScore(score: number) {
+    if (highScores.trivia === undefined || score > highScores.trivia) highScores.trivia = score;
     persist();
   }
 
@@ -80,12 +90,13 @@
 
 <main>
   <header>
-    <h1>Catopia <small>{screen === 'room' ? 'test room' : 'minesweeper'}</small></h1>
+    <h1>Catopia <small>{SCREEN_NAMES[screen]}</small></h1>
     <div class="actions">
       {#if screen === 'room'}
         <button class="primary" onclick={spawnCat}>+ Spawn cat</button>
         <button onclick={clearCats}>Clear</button>
         <button onclick={() => (screen = 'minesweeper')}>🧶 Minesweeper</button>
+        <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
       {/if}
@@ -103,6 +114,8 @@
           persist();
         }}
       /></div>
+  {:else if screen === 'trivia'}
+    <div class="screen"><Trivia highScore={highScores.trivia} onFinish={recordTriviaScore} /></div>
   {/if}
 
   <!-- Hidden rather than removed while a game is open: with no size, the cats just pause. -->

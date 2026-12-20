@@ -24,12 +24,14 @@ export interface SaveData {
   cats: CatData[];
   /** Fastest wins in seconds, keyed by game and level, e.g. "minesweeper:easy". */
   bestTimes: Record<string, number>;
+  /** Highest scores, keyed by game, e.g. "trivia". */
+  highScores: Record<string, number>;
   /** On/off options, e.g. "minesweeper.noGuess". Missing means the game's default. */
   settings: Record<string, boolean>;
 }
 
 export function emptySave(): SaveData {
-  return { version: SAVE_VERSION, updatedAt: Date.now(), cats: [], bestTimes: {}, settings: {} };
+  return { version: SAVE_VERSION, updatedAt: Date.now(), cats: [], bestTimes: {}, highScores: {}, settings: {} };
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -61,13 +63,20 @@ export function parseSave(raw: unknown): SaveData {
       if (key.length <= 40 && Number.isFinite(seconds) && seconds > 0) bestTimes[key] = seconds;
     }
   }
+  const highScores: Record<string, number> = {};
+  if (typeof obj.highScores === 'object' && obj.highScores !== null) {
+    for (const [key, value] of Object.entries(obj.highScores)) {
+      const score = Number(value);
+      if (key.length <= 40 && Number.isFinite(score) && score >= 0) highScores[key] = score;
+    }
+  }
   const settings: Record<string, boolean> = {};
   if (typeof obj.settings === 'object' && obj.settings !== null) {
     for (const [key, value] of Object.entries(obj.settings)) {
       if (key.length <= 40 && typeof value === 'boolean') settings[key] = value;
     }
   }
-  return { version: SAVE_VERSION, updatedAt: Number(obj.updatedAt) || Date.now(), cats, bestTimes, settings };
+  return { version: SAVE_VERSION, updatedAt: Number(obj.updatedAt) || Date.now(), cats, bestTimes, highScores, settings };
 }
 
 export function loadSave(storage: Storage = localStorage): SaveData {
