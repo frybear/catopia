@@ -22,10 +22,12 @@ export interface SaveData {
   version: typeof SAVE_VERSION;
   updatedAt: number;
   cats: CatData[];
+  /** Fastest wins in seconds, keyed by game and level, e.g. "minesweeper:easy". */
+  bestTimes: Record<string, number>;
 }
 
 export function emptySave(): SaveData {
-  return { version: SAVE_VERSION, updatedAt: Date.now(), cats: [] };
+  return { version: SAVE_VERSION, updatedAt: Date.now(), cats: [], bestTimes: {} };
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -50,7 +52,14 @@ export function parseSave(raw: unknown): SaveData {
       look: parseLook(cat.look),
     };
   });
-  return { version: SAVE_VERSION, updatedAt: Number(obj.updatedAt) || Date.now(), cats };
+  const bestTimes: Record<string, number> = {};
+  if (typeof obj.bestTimes === 'object' && obj.bestTimes !== null) {
+    for (const [key, value] of Object.entries(obj.bestTimes)) {
+      const seconds = Number(value);
+      if (key.length <= 40 && Number.isFinite(seconds) && seconds > 0) bestTimes[key] = seconds;
+    }
+  }
+  return { version: SAVE_VERSION, updatedAt: Number(obj.updatedAt) || Date.now(), cats, bestTimes };
 }
 
 export function loadSave(storage: Storage = localStorage): SaveData {

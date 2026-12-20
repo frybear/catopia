@@ -2,17 +2,27 @@
   import { onMount } from 'svelte';
   import CatSprite from './lib/CatSprite.svelte';
   import SaveDialog from './lib/SaveDialog.svelte';
+  import Minesweeper from './games/minesweeper/Minesweeper.svelte';
+  import type { Difficulty } from './games/minesweeper/logic';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
   import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
 
-  let cats = $state<LiveCat[]>(loadSave().cats.map((c) => wake(c)));
+  const initialSave = loadSave();
+  let cats = $state<LiveCat[]>(initialSave.cats.map((c) => wake(c)));
+  let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
+  let screen = $state<'room' | 'minesweeper'>('room');
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
 
   function currentSave(): SaveData {
-    return { version: SAVE_VERSION, updatedAt: Date.now(), cats: cats.map((c) => $state.snapshot(c.data)) };
+    return {
+      version: SAVE_VERSION,
+      updatedAt: Date.now(),
+      cats: cats.map((c) => $state.snapshot(c.data)),
+      bestTimes: $state.snapshot(bestTimes),
+    };
   }
 
   function persist() {
@@ -32,6 +42,13 @@
 
   function importSave(data: SaveData) {
     cats = data.cats.map((c) => wake(c));
+    bestTimes = data.bestTimes;
+    persist();
+  }
+
+  function recordWin(difficulty: Difficulty, seconds: number) {
+    const key = `minesweeper:${difficulty}`;
+    if (bestTimes[key] === undefined || seconds < bestTimes[key]) bestTimes[key] = seconds;
     persist();
   }
 
@@ -60,15 +77,25 @@
 
 <main>
   <header>
-    <h1>Catopia <small>test room</small></h1>
+    <h1>Catopia <small>{screen === 'room' ? 'test room' : 'minesweeper'}</small></h1>
     <div class="actions">
-      <button class="primary" onclick={spawnCat}>+ Spawn cat</button>
-      <button onclick={clearCats}>Clear</button>
+      {#if screen === 'room'}
+        <button class="primary" onclick={spawnCat}>+ Spawn cat</button>
+        <button onclick={clearCats}>Clear</button>
+        <button onclick={() => (screen = 'minesweeper')}>🧶 Minesweeper</button>
+      {:else}
+        <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
+      {/if}
       <button onclick={() => (saveSnapshot = currentSave())}>Save &amp; sync</button>
     </div>
   </header>
 
-  <div class="room" bind:clientWidth={roomWidth} bind:clientHeight={roomHeight}>
+  {#if screen === 'minesweeper'}
+    <div class="screen"><Minesweeper {bestTimes} onWin={recordWin} /></div>
+  {/if}
+
+  <!-- Hidden rather than removed while a game is open: with no size, the cats just pause. -->
+  <div class="room" hidden={screen !== 'room'} bind:clientWidth={roomWidth} bind:clientHeight={roomHeight}>
     {#if cats.length === 0}
       <p class="empty">No cats yet. Press <b>Spawn cat</b>!</p>
     {/if}
@@ -88,7 +115,7 @@
     {/each}
   </div>
 
-  <footer>{cats.length} {cats.length === 1 ? 'cat' : 'cats'} · click a cat to wake it or make it stop</footer>
+  <footer hidden={screen !== 'room'}>{cats.length} {cats.length === 1 ? 'cat' : 'cats'} · click a cat to wake it or make it stop</footer>
 </main>
 
 {#if saveSnapshot}
@@ -131,6 +158,13 @@
     background:
       linear-gradient(to bottom, transparent 0 14%, rgb(43 43 43 / 0.08) 14% calc(14% + 3px), transparent 0),
       #fffaf0;
+  }
+  .screen {
+    flex: 1;
+    min-height: 0;
+  }
+  .room[hidden] {
+    display: none;
   }
   .empty {
     position: absolute;

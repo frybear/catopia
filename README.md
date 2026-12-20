@@ -21,7 +21,8 @@ npm run build    # production build into dist/
 - `src/lib/cat.ts`: cat behavior (idle → walk / sleep cycle, pokes).
 - `src/lib/CatSprite.svelte`: draws a cat for its current activity, anchored at its paws.
 - `src/lib/save.ts`: save data in `localStorage`, plus export/import codes (`CATOPIA1:…`) for moving progress between devices.
-- `src/App.svelte`: the test room.
+- `src/games/minesweeper/`: Minesweeper. `logic.ts` has the rules (no UI, unit tested); `Minesweeper.svelte` is the screen. Best times are saved in `bestTimes`, keyed like `minesweeper:easy`, so other puzzles can use the same list.
+- `src/App.svelte`: the app shell and the test room.
 
 ## Deployment
 
