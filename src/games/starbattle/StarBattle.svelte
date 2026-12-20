@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import { REGION_COLORS } from './colors';
+  import { starHint, type StarHint } from './hints';
   import {
     DIFFICULTIES,
     LEVELS,
@@ -22,10 +24,6 @@
     onWin: (key: string, seconds: number) => void;
   } = $props();
 
-  const REGION_COLORS = [
-    '#ffdfe5', '#ffe9c7', '#fff4b8', '#dff3c9', '#cdeeea',
-    '#d8e4ff', '#e7dafc', '#fbdcf0', '#efe2cf', '#dde6e9',
-  ];
 
   let level = $state<Level>('small');
   let difficulty = $state<Difficulty>('easy');
@@ -41,6 +39,11 @@
   let solvedAt = $state<number | null>(null);
   let now = $state(performance.now());
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
+  /** The hint on show, if any. */
+  let hint = $state<StarHint | null>(null);
+  /** Squares earlier hints ruled out. */
+  let known = $state<boolean[]>([]);
+  let hintsUsed = $state(0);
 
   const ticker = setInterval(() => (now = performance.now()), 250);
   onDestroy(() => clearInterval(ticker));
@@ -60,6 +63,9 @@
     puzzle = next;
     marks = blank(puzzle);
     history = [];
+    hint = null;
+    known = [];
+    hintsUsed = 0;
     startedAt = null;
     solvedAt = null;
     lastWin = null;
@@ -101,12 +107,14 @@
     if (next.every((m, i) => m === marks[i])) return;
     history = [...history, marks];
     marks = next;
+    hint = null;
     if (startedAt === null) startedAt = now = performance.now();
     if (isSolved(puzzle, marks)) {
       solvedAt = performance.now();
       const time = Math.round(((solvedAt - startedAt) / 1000) * 10) / 10;
-      lastWin = { seconds: time, best: best === undefined || time < best };
-      onWin(timeKey, time);
+      // Best times only count puzzles solved without hints.
+      lastWin = { seconds: time, best: !hintsUsed && (best === undefined || time < best) };
+      if (!hintsUsed) onWin(timeKey, time);
     }
   }
 
@@ -114,7 +122,39 @@
     if (!history.length || solved) return;
     marks = history[history.length - 1];
     history = history.slice(0, -1);
+    hint = null;
   }
+
+  function showHint() {
+    if (solved || loading) return;
+    const h = starHint(puzzle, marks, known);
+    hint = h;
+    hintsUsed++;
+    if (startedAt === null) startedAt = now = performance.now();
+    if (h.kind === 'empty') {
+      const next = [...known];
+      for (const i of h.targets) next[i] = true;
+      known = next;
+    }
+  }
+
+  function applyHint() {
+    const h = hint;
+    if (!h) return;
+    change((next) => {
+      for (const i of h.targets) next[i] = h.kind === 'wrong' ? 'empty' : h.kind === 'empty' ? 'dot' : 'star';
+    });
+    hint = null;
+  }
+
+  const HINT_ACTIONS: Record<StarHint['kind'], string> = {
+    wrong: 'Clear it',
+    star: 'Place the star',
+    empty: 'Dot them',
+    reveal: 'Place the star',
+  };
+  const hintFocus = $derived(new Set(hint?.focus ?? []));
+  const hintTargets = $derived(new Set(hint?.targets ?? []));
 
   function clearAll() {
     change((next) => next.fill('empty'));
@@ -195,15 +235,27 @@
     <div class="group">
       <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
       <button onclick={clearAll} disabled={solved || marks.every((m) => m === 'empty')}>Clear</button>
+      <button onclick={showHint} disabled={solved || loading}>💡 Hint</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
+  {#if hint && !solved && !loading}
+    <div class={['hint-box', hint.kind]} role="status">
+      <p>💡 {hint.text}</p>
+      <div class="hint-actions">
+        <button class="primary" onclick={applyHint}>{hint.kind === 'empty' && hint.targets.length === 1 ? 'Dot it' : HINT_ACTIONS[hint.kind]}</button>
+        <button onclick={showHint}>Next hint</button>
+        <button onclick={() => (hint = null)}>Close</button>
+      </div>
+    </div>
+  {:else}
   <p class="hint">
     {#if loading}
       Making a puzzle…
     {:else if solved}
       <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
+      {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count puzzles solved without hints).{/if}
     {:else}
       {#if puzzle.difficulty !== difficulty}
         <i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>
@@ -213,6 +265,7 @@
       lots of squares; right-click places a star.
     {/if}
   </p>
+  {/if}
 
   <div class="scroll">
     <div
@@ -229,8 +282,13 @@
     >
       {#each marks as mark, i (i)}
         <div
-          class={['cell', `mark-${mark}`, cellBorders[i], { bad: mistakes.has(i) }]}
-          style:background={REGION_COLORS[puzzle.regions[i] % REGION_COLORS.length]}
+          class={[
+            'cell',
+            `mark-${mark}`,
+            cellBorders[i],
+            { bad: mistakes.has(i), 'hint-focus': hintFocus.has(i), 'hint-target': hintTargets.has(i) },
+          ]}
+          style:background-color={REGION_COLORS[puzzle.regions[i] % REGION_COLORS.length].fill}
           data-i={i}
           role="gridcell"
           aria-label={mark === 'star' ? 'star' : mark === 'dot' ? 'no star' : 'empty'}
@@ -270,6 +328,39 @@
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
+  }
+  .hint-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--ink);
+    border-radius: 0.75rem;
+    background: #fff6d6;
+  }
+  .hint-box.wrong {
+    background: #ffe3df;
+  }
+  .hint-box p {
+    flex: 1 1 20rem;
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .hint-actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .hint-actions button {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
+  }
+  .cell.hint-focus {
+    background-image: linear-gradient(rgb(70 130 255 / 0.3), rgb(70 130 255 / 0.3));
+  }
+  .cell.hint-target {
+    box-shadow: inset 0 0 0 3px #f08a24;
   }
   .pickers {
     display: flex;

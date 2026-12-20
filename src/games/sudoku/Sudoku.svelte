@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import { nextPuzzle, prefetch } from '../../lib/puzzles';
   import { generateSudoku } from './generator';
+  import { sudokuHint, type SudokuHint } from './hints';
   import { findConflicts } from './mistakes';
   import {
     col,
@@ -62,6 +63,11 @@
   let solvedAt = $state<number | null>(null);
   let now = $state(performance.now());
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
+  /** The hint on show, if any. */
+  let hint = $state<SudokuHint | null>(null);
+  /** Digits earlier hints ruled out, per square (a bit mask). */
+  let known = $state<number[]>(new Array(81).fill(0));
+  let hintsUsed = $state(0);
 
   const ticker = setInterval(() => (now = performance.now()), 250);
   onDestroy(() => clearInterval(ticker));
@@ -80,6 +86,9 @@
     notes = new Array(81).fill(0);
     selected = [];
     history = [];
+    hint = null;
+    known = new Array(81).fill(0);
+    hintsUsed = 0;
     startedAt = null;
     solvedAt = null;
     lastWin = null;
@@ -110,14 +119,16 @@
     history = [...history, { entries, notes }];
     entries = e;
     notes = n;
+    hint = null;
     if (startedAt === null) startedAt = now = performance.now();
     const full = puzzle.givens.map((g, i) => g || e[i]);
     if (full.every((d, i) => d === puzzle.solution[i])) {
       solvedAt = performance.now();
       selected = [];
       const time = Math.round(((solvedAt - startedAt) / 1000) * 10) / 10;
-      lastWin = { seconds: time, best: best === undefined || time < best };
-      onWin(timeKey, time);
+      // Best times only count puzzles solved without hints.
+      lastWin = { seconds: time, best: !hintsUsed && (best === undefined || time < best) };
+      if (!hintsUsed) onWin(timeKey, time);
     }
   }
 
@@ -165,7 +176,54 @@
     entries = last.entries;
     notes = last.notes;
     history = history.slice(0, -1);
+    hint = null;
   }
+
+  // ---- hints ---------------------------------------------------------------
+
+  function showHint() {
+    if (solved || loading) return;
+    const h = sudokuHint(puzzle, grid, known);
+    hint = h;
+    hintsUsed++;
+    if (startedAt === null) startedAt = now = performance.now();
+    // What a hint rules out stays known, so the next hint moves on.
+    if (h.removals) {
+      const next = [...known];
+      for (const [i, m] of h.removals) next[i] |= m;
+      known = next;
+    }
+  }
+
+  /** Does what the hint suggests. */
+  function applyHint() {
+    const h = hint;
+    if (!h) return;
+    if (h.kind === 'wrong') {
+      edit((e) => h.targets.forEach((i) => (e[i] = 0)));
+    } else if (h.place) {
+      selected = [h.place.cell];
+      enter(h.place.digit, false);
+    } else if (h.removals) {
+      const removals = h.removals;
+      edit((_, n) => removals.forEach(([i, m]) => (n[i] &= ~m)));
+    }
+    hint = null;
+  }
+
+  const hintAction = $derived(
+    !hint
+      ? null
+      : hint.kind === 'wrong'
+        ? 'Erase it'
+        : hint.place
+          ? 'Fill it in'
+          : hint.removals?.some(([i, m]) => notes[i] & m)
+            ? 'Update my notes'
+            : null,
+  );
+  const hintFocus = $derived(new Set(hint?.focus ?? []));
+  const hintTargets = $derived(new Set(hint?.targets ?? []));
 
   // ---- selecting -------------------------------------------------------------
 
@@ -224,8 +282,11 @@
       if (e.key === 'ArrowRight') c = (c + 1) % 9;
       const next = r * 9 + c;
       selected = e.shiftKey ? [...selected, next] : [next];
+    } else if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey) {
+      showHint();
     } else if (e.key === 'Escape') {
-      selected = [];
+      if (hint) hint = null;
+      else selected = [];
     }
   }
 
@@ -306,7 +367,19 @@
     {#if loading}
       <p>Making a puzzle…</p>
     {:else if solved}
-      <p><b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}</p>
+      <p>
+        <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
+        {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count puzzles solved without hints).{/if}
+      </p>
+    {:else if hint}
+      <div class={['hint', hint.kind]} role="status">
+        <p>💡 {hint.text}</p>
+        <div class="hint-actions">
+          {#if hintAction}<button class="primary" onclick={applyHint}>{hintAction}</button>{/if}
+          <button onclick={showHint}>Next hint</button>
+          <button onclick={() => (hint = null)}>Close</button>
+        </div>
+      </div>
     {:else}
       {#if puzzle.difficulty !== difficulty}
         <p><i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i></p>
@@ -348,6 +421,8 @@
               sel: selected.includes(i),
               same: focusDigit > 0 && digit === focusDigit && !selected.includes(i),
               bad: conflicts.has(i),
+              'hint-focus': hintFocus.has(i),
+              'hint-target': hintTargets.has(i),
             },
           ]}
           data-i={i}
@@ -406,10 +481,11 @@
         </button>
         <button onclick={erase} disabled={solved}>⌫ Erase</button>
         <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
+        <button onclick={showHint} disabled={solved || loading}>💡 Hint</button>
       </div>
       <p class="keys">
         Drag or Ctrl-click to select several squares. Keys: 1–9, Shift + digit for a note, Backspace to erase, N for notes
-        mode, arrows to move.
+        mode, H for a hint, arrows to move.
       </p>
     </div>
   </div>
@@ -453,6 +529,37 @@
   .rules p {
     margin: 0;
     font-size: 0.88rem;
+  }
+  .hint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--ink);
+    border-radius: 0.75rem;
+    background: #fff6d6;
+  }
+  .hint.wrong {
+    background: #ffe3df;
+  }
+  .hint p {
+    flex: 1 1 20rem;
+    font-size: 0.95rem;
+  }
+  .hint-actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .hint-actions button {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
+  }
+  .cell.hint-focus {
+    background: rgb(120 180 255 / 0.3);
+  }
+  .cell.hint-target {
+    box-shadow: inset 0 0 0 3px #f08a24;
   }
   .play {
     display: flex;

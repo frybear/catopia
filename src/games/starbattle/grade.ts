@@ -16,9 +16,9 @@
 
 export type Tier = 1 | 2 | 3;
 
-const UNKNOWN = 0, STAR = 1, EMPTY = 2;
+export const UNKNOWN = 0, STAR = 1, EMPTY = 2;
 
-interface Board {
+export interface Board {
   size: number;
   k: number;
   /** Rows, then columns, then regions. */
@@ -30,7 +30,7 @@ interface Board {
   nearby: number[][];
 }
 
-function makeBoard(size: number, k: number, regions: number[]): Board {
+export function makeBoard(size: number, k: number, regions: number[]): Board {
   const n = size * size;
   const units: number[][] = [];
   for (let r = 0; r < size; r++) units.push([...Array(size).keys()].map((c) => r * size + c));
@@ -56,7 +56,7 @@ function makeBoard(size: number, k: number, regions: number[]): Board {
 /** 0 = contradiction, 1 = nothing found, 2 = progress. */
 type Step = 0 | 1 | 2;
 
-function star(b: Board, st: Int8Array, i: number): boolean {
+export function star(b: Board, st: Int8Array, i: number): boolean {
   if (st[i] === EMPTY) return false;
   st[i] = STAR;
   for (const j of b.around[i]) {
@@ -67,7 +67,7 @@ function star(b: Board, st: Int8Array, i: number): boolean {
 }
 
 /** Stars placed and cells still open in a unit. */
-function tally(st: Int8Array, unit: number[]) {
+export function tally(st: Int8Array, unit: number[]) {
   let stars = 0;
   const open: number[] = [];
   for (const i of unit) {
@@ -78,7 +78,7 @@ function tally(st: Int8Array, unit: number[]) {
 }
 
 /** Tier 1, repeated until nothing changes. False on a contradiction. */
-function basic(b: Board, st: Int8Array): boolean {
+export function basic(b: Board, st: Int8Array): boolean {
   for (let changed = true; changed; ) {
     changed = false;
     for (const unit of b.units) {
@@ -103,7 +103,7 @@ const touch = (size: number, a: number, b: number) =>
   Math.abs(Math.floor(a / size) - Math.floor(b / size)) <= 1 && Math.abs((a % size) - (b % size)) <= 1;
 
 /** True if `need` (at most 2) non-touching stars fit among `cells`, none touching `blocker`. */
-function fits(size: number, cells: number[], blocker: number, need: number): boolean {
+export function fits(size: number, cells: number[], blocker: number, need: number): boolean {
   const left = cells.filter((j) => !touch(size, j, blocker));
   if (need <= 1) return left.length >= need;
   for (let x = 0; x < left.length; x++) {
@@ -134,31 +134,42 @@ function noRoom(b: Board, st: Int8Array): Step {
   return out.length ? 2 : 1;
 }
 
+export interface Squeeze {
+  /** The units squeezed in (all of one kind). */
+  inner: number[];
+  /** The units they fit inside (all of another kind). */
+  outer: number[];
+  /** Cells of the outer units, outside the inner ones: these can't be stars. */
+  empties: number[];
+}
+
 /**
  * If the open cells of n units all lie inside n units of another kind, and
  * both sets still need the same number of stars, those stars are all in the
- * first set: the rest of the second set is empty.
+ * first set: the rest of the second set is empty. Returns 'dead' if the
+ * board can't work out.
  */
-function squeeze(b: Board, st: Int8Array, minN: number, maxN: number): Step {
+export function findSqueeze(b: Board, st: Int8Array, minN: number, maxN: number): Squeeze | 'dead' | null {
   const { size, k } = b;
   const rows = [...Array(size).keys()];
   const cols = rows.map((x) => size + x);
   const regs = rows.map((x) => 2 * size + x);
-  const lineOf = (i: number, kind: 'row' | 'col') => (kind === 'row' ? Math.floor(i / size) : size + (i % size));
+  const rowOf = (i: number) => Math.floor(i / size);
+  const colOf = (i: number) => size + (i % size);
   const regionOf = (i: number) => b.unitsOf[i][2];
   const info = b.units.map((u) => tally(st, u));
   const need = (ui: number) => k - info[ui].stars;
 
   const pairs: [number[], (i: number) => number][] = [
-    [regs, (i) => lineOf(i, 'row')],
-    [regs, (i) => lineOf(i, 'col')],
+    [regs, rowOf],
+    [regs, colOf],
     [rows, regionOf],
     [cols, regionOf],
   ];
   for (const [family, otherOf] of pairs) {
     const live = family.filter((u) => info[u].open.length && need(u) > 0);
     for (let n = minN; n <= maxN; n++) {
-      const pick = (start: number, chosen: number[]): Step => {
+      const pick = (start: number, chosen: number[]): Squeeze | 'dead' | null => {
         if (chosen.length === n) {
           const inside = new Set<number>();
           let needIn = 0;
@@ -167,35 +178,36 @@ function squeeze(b: Board, st: Int8Array, minN: number, maxN: number): Step {
             for (const i of info[u].open) inside.add(i);
           }
           const touched = new Set([...inside].map(otherOf));
-          if (touched.size > n) return 1;
+          if (touched.size > n) return null;
           let needOut = 0;
           for (const t of touched) needOut += need(t);
-          if (needIn > needOut) return 0;
-          if (needIn < needOut) return 1;
-          let changed = false;
-          for (const t of touched) {
-            for (const i of info[t].open) {
-              if (!inside.has(i)) {
-                st[i] = EMPTY;
-                changed = true;
-              }
-            }
-          }
-          return changed ? 2 : 1;
+          if (needIn > needOut) return 'dead';
+          if (needIn < needOut) return null;
+          const empties: number[] = [];
+          for (const t of touched) for (const i of info[t].open) if (!inside.has(i)) empties.push(i);
+          return empties.length ? { inner: [...chosen], outer: [...touched], empties } : null;
         }
         for (let x = start; x < live.length; x++) {
           chosen.push(live[x]);
           const r = pick(x + 1, chosen);
           chosen.pop();
-          if (r !== 1) return r;
+          if (r) return r;
         }
-        return 1;
+        return null;
       };
       const r = pick(0, []);
-      if (r !== 1) return r;
+      if (r) return r;
     }
   }
-  return 1;
+  return null;
+}
+
+function squeeze(b: Board, st: Int8Array, minN: number, maxN: number): Step {
+  const r = findSqueeze(b, st, minN, maxN);
+  if (r === 'dead') return 0;
+  if (!r) return 1;
+  for (const i of r.empties) st[i] = EMPTY;
+  return 2;
 }
 
 /** Tier 1 until nothing changes. False on a contradiction. */
@@ -207,7 +219,7 @@ function easy(b: Board, st: Int8Array): boolean {
 }
 
 /** Tiers 1 and 2 together, until nothing changes. False on a contradiction. */
-function upToMedium(b: Board, st: Int8Array): boolean {
+export function upToMedium(b: Board, st: Int8Array): boolean {
   for (;;) {
     if (!easy(b, st)) return false;
     const r = squeeze(b, st, 1, 2);

@@ -65,7 +65,7 @@ export function killerCombos(size: number, sum: number): number[] {
 }
 
 /** Narrows candidates. Returns 0 if a cell runs out of candidates, else 1, or 2 if anything changed. */
-type Pruner = (cand: Int32Array) => 0 | 1 | 2;
+export type Pruner = (cand: Int32Array) => 0 | 1 | 2;
 
 /** Applies `mask` to cell i, tracking changes and dead ends. */
 function narrow(cand: Int32Array, i: number, mask: number, state: { changed: boolean }): boolean {
@@ -88,7 +88,7 @@ function prunePair(cand: Int32Array, a: number, b: number, table: PartnerTable, 
   return narrow(cand, a, supportA, state) && narrow(cand, b, supportB, state);
 }
 
-function pruner(c: Constraint): Pruner {
+export function pruner(c: Constraint): Pruner {
   switch (c.type) {
     case 'thermo':
       return (cand) => {
