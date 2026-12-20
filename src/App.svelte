@@ -5,6 +5,8 @@
   import Minesweeper from './games/minesweeper/Minesweeper.svelte';
   import type { Difficulty } from './games/minesweeper/logic';
   import Trivia from './games/trivia/Trivia.svelte';
+  import StarBattle from './games/starbattle/StarBattle.svelte';
+  import type { Level as StarBattleLevel } from './games/starbattle/logic';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
   import { describeLook } from './lib/look';
   import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
@@ -14,8 +16,8 @@
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
   let highScores = $state<Record<string, number>>(initialSave.highScores);
-  let screen = $state<'room' | 'minesweeper' | 'trivia'>('room');
-  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia' };
+  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -54,10 +56,13 @@
     persist();
   }
 
-  function recordWin(difficulty: Difficulty, seconds: number) {
-    const key = `minesweeper:${difficulty}`;
+  function recordBestTime(key: string, seconds: number) {
     if (bestTimes[key] === undefined || seconds < bestTimes[key]) bestTimes[key] = seconds;
     persist();
+  }
+
+  function recordWin(difficulty: Difficulty, seconds: number) {
+    recordBestTime(`minesweeper:${difficulty}`, seconds);
   }
 
   function recordTriviaScore(score: number) {
@@ -96,6 +101,7 @@
         <button class="primary" onclick={spawnCat}>+ Spawn cat</button>
         <button onclick={clearCats}>Clear</button>
         <button onclick={() => (screen = 'minesweeper')}>🧶 Minesweeper</button>
+        <button onclick={() => (screen = 'starbattle')}>⭐ Star Battle</button>
         <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
@@ -116,6 +122,10 @@
       /></div>
   {:else if screen === 'trivia'}
     <div class="screen"><Trivia highScore={highScores.trivia} onFinish={recordTriviaScore} /></div>
+  {:else if screen === 'starbattle'}
+    <div class="screen">
+      <StarBattle {bestTimes} onWin={(level: StarBattleLevel, s: number) => recordBestTime(`starbattle:${level}`, s)} />
+    </div>
   {/if}
 
   <!-- Hidden rather than removed while a game is open: with no size, the cats just pause. -->

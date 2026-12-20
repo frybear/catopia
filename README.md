@@ -23,6 +23,7 @@ npm run build    # production build into dist/
 - `src/lib/save.ts`: save data in `localStorage`, plus export/import codes (`CATOPIA1:…`) for moving progress between devices.
 - `src/games/minesweeper/`: Minesweeper. `logic.ts` has the rules (no UI, unit tested); `solver.ts` checks that a board can be finished without guessing, for no-guess boards; `Minesweeper.svelte` is the screen. Best times are saved in `bestTimes`, keyed like `minesweeper:easy`, so other puzzles can use the same list.
 - `src/games/trivia/`: cat trivia. `questions.ts` is the question bank (well-established facts only); `logic.ts` picks 10-question rounds. The best score is saved in `highScores.trivia`.
+- `src/games/starbattle/`: Star Battle. `logic.ts` generates puzzles in the browser (random stars, regions grown around them, then borders moved until there is exactly one solution) and checks the rules; `StarBattle.svelte` is the screen.
 - `src/App.svelte`: the app shell and the test room.
 
 ## Deployment

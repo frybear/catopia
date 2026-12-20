@@ -1,0 +1,317 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { LEVELS, findMistakes, generatePuzzle, isSolved, type Level, type Mark, type Puzzle } from './logic';
+
+  let {
+    bestTimes,
+    onWin,
+  }: {
+    bestTimes: Record<string, number>;
+    /** Called once per solved puzzle, with the time in seconds. */
+    onWin: (level: Level, seconds: number) => void;
+  } = $props();
+
+  const REGION_COLORS = [
+    '#ffdfe5', '#ffe9c7', '#fff4b8', '#dff3c9', '#cdeeea',
+    '#d8e4ff', '#e7dafc', '#fbdcf0', '#efe2cf', '#dde6e9',
+  ];
+
+  let level = $state<Level>('easy');
+  const first = generatePuzzle('easy');
+  let puzzle = $state<Puzzle>(first);
+  let marks = $state<Mark[]>(blank(first));
+  let history = $state<Mark[][]>([]);
+  let startedAt = $state<number | null>(null);
+  let solvedAt = $state<number | null>(null);
+  let now = $state(performance.now());
+  let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
+
+  const ticker = setInterval(() => (now = performance.now()), 250);
+  onDestroy(() => clearInterval(ticker));
+
+  function blank(p: Puzzle): Mark[] {
+    return new Array(p.size * p.size).fill('empty');
+  }
+
+  function newPuzzle(l: Level = level) {
+    level = l;
+    puzzle = generatePuzzle(l);
+    marks = blank(puzzle);
+    history = [];
+    startedAt = null;
+    solvedAt = null;
+    lastWin = null;
+  }
+
+  const solved = $derived(solvedAt !== null);
+  const mistakes = $derived(findMistakes(puzzle, marks));
+  const seconds = $derived(
+    startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)),
+  );
+  const best = $derived(bestTimes[`starbattle:${level}`]);
+  const starsPlaced = $derived(marks.filter((m) => m === 'star').length);
+
+  /** Thick lines where a cell meets a different region (the board's own border is the outer edge). */
+  const cellBorders = $derived(
+    puzzle.regions.map((g, i) => {
+      const { size, regions } = puzzle;
+      const r = Math.floor(i / size), c = i % size;
+      return {
+        bt: r > 0 && regions[i - size] !== g,
+        bb: r < size - 1 && regions[i + size] !== g,
+        bl: c > 0 && regions[i - 1] !== g,
+        br: c < size - 1 && regions[i + 1] !== g,
+      };
+    }),
+  );
+
+  /** Records the marks for undo, then applies a change. */
+  function change(update: (next: Mark[]) => void) {
+    if (solved) return;
+    const next = [...marks];
+    update(next);
+    if (next.every((m, i) => m === marks[i])) return;
+    history = [...history, marks];
+    marks = next;
+    if (startedAt === null) startedAt = now = performance.now();
+    if (isSolved(puzzle, marks)) {
+      solvedAt = performance.now();
+      const time = Math.round(((solvedAt - startedAt) / 1000) * 10) / 10;
+      lastWin = { seconds: time, best: best === undefined || time < best };
+      onWin(level, time);
+    }
+  }
+
+  function undo() {
+    if (!history.length || solved) return;
+    marks = history[history.length - 1];
+    history = history.slice(0, -1);
+  }
+
+  function clearAll() {
+    change((next) => next.fill('empty'));
+  }
+
+  const CYCLE: Record<Mark, Mark> = { empty: 'dot', dot: 'star', star: 'empty' };
+
+  // Tap cycles a square. Dragging from an empty square dots every empty
+  // square it passes; dragging from a dot clears dots.
+  let drag: { start: number; paint: 'dot' | 'empty' | null; moved: boolean; before: Mark[] } | null = null;
+
+  function cellAt(e: PointerEvent): number | null {
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-i]');
+    return el ? Number(el.dataset.i) : null;
+  }
+
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0 || solved) return;
+    const i = cellAt(e);
+    if (i === null) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const m = marks[i];
+    drag = { start: i, paint: m === 'empty' ? 'dot' : m === 'dot' ? 'empty' : null, moved: false, before: marks };
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (!drag || drag.paint === null) return;
+    const i = cellAt(e);
+    if (i === null || (i === drag.start && !drag.moved)) return;
+    const paint = drag.paint;
+    const from = paint === 'dot' ? 'empty' : 'dot';
+    if (!drag.moved) {
+      drag.moved = true;
+      history = [...history, drag.before];
+      if (startedAt === null) startedAt = now = performance.now();
+    }
+    // Painting is one undo step, so it skips change().
+    const next = [...marks];
+    for (const j of [drag.start, i]) if (next[j] === from) next[j] = paint;
+    marks = next;
+  }
+
+  function onPointerUp() {
+    if (!drag) return;
+    const { start, moved } = drag;
+    drag = null;
+    if (!moved) change((next) => (next[start] = CYCLE[next[start]]));
+  }
+
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    if (!el) return;
+    const i = Number(el.dataset.i);
+    change((next) => (next[i] = next[i] === 'star' ? 'empty' : 'star'));
+  }
+</script>
+
+<div class="game">
+  <div class="bar">
+    <div class="group" role="group" aria-label="Difficulty">
+      {#each Object.entries(LEVELS) as [id, l] (id)}
+        <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>
+          {l.label} <small>{l.size}×{l.size}{l.stars > 1 ? `, ${l.stars}★` : ''}</small>
+        </button>
+      {/each}
+    </div>
+    <div class="stats">
+      <span title="Stars placed">★ {starsPlaced}/{puzzle.size * puzzle.stars}</span>
+      <span title="Time">⏱ {seconds}s</span>
+      {#if best !== undefined}<span class="best" title="Your best time">Best {best}s</span>{/if}
+    </div>
+    <div class="group">
+      <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
+      <button onclick={clearAll} disabled={solved || marks.every((m) => m === 'empty')}>Clear</button>
+      <button onclick={() => newPuzzle()}>New puzzle</button>
+    </div>
+  </div>
+
+  <p class="hint">
+    {#if solved}
+      <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
+    {:else}
+      Place <b>{puzzle.stars === 1 ? 'one star' : `${puzzle.stars} stars`}</b> in every row, column and outlined area.
+      Stars can't touch, not even diagonally. Tap once for a dot (no star here), twice for a star. Drag to dot
+      lots of squares; right-click places a star.
+    {/if}
+  </p>
+
+  <div class="scroll">
+    <div
+      class={['board', { solved }]}
+      style:--size={puzzle.size}
+      role="grid"
+      aria-label="Star Battle board"
+      tabindex="-1"
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={onPointerUp}
+      onpointercancel={onPointerUp}
+      oncontextmenu={onContextMenu}
+    >
+      {#each marks as mark, i (i)}
+        <div
+          class={['cell', `mark-${mark}`, cellBorders[i], { bad: mistakes.has(i) }]}
+          style:background={REGION_COLORS[puzzle.regions[i] % REGION_COLORS.length]}
+          data-i={i}
+          role="gridcell"
+          aria-label={mark === 'star' ? 'star' : mark === 'dot' ? 'no star' : 'empty'}
+        >
+          {#if mark === 'star'}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" />
+            </svg>
+          {:else if mark === 'dot'}
+            <span class="dot"></span>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
+</div>
+
+<style>
+  .game {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 0.75rem 1rem;
+    box-sizing: border-box;
+    gap: 0.5rem;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .group,
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+  }
+  .stats {
+    gap: 1rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+  }
+  .best {
+    color: #c78a1c;
+  }
+  small {
+    opacity: 0.65;
+    font-size: 0.75em;
+  }
+  button.on {
+    background: #ffe08a;
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.9rem;
+    min-height: 2.4em;
+  }
+  .scroll {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+  }
+  .board {
+    --cell: clamp(30px, calc((100vw - 3rem) / var(--size)), 54px);
+    display: grid;
+    grid-template-columns: repeat(var(--size), var(--cell));
+    grid-auto-rows: var(--cell);
+    margin: auto;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 3px 3px 0 var(--ink);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+  }
+  .cell {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgb(43 43 43 / 0.18);
+  }
+  .cell.bt { border-top: 3px solid var(--ink); }
+  .cell.bb { border-bottom: 3px solid var(--ink); }
+  .cell.bl { border-left: 3px solid var(--ink); }
+  .cell.br { border-right: 3px solid var(--ink); }
+  svg {
+    width: 72%;
+    height: 72%;
+    fill: #ffd23f;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  .cell.bad svg {
+    fill: #ff7a8a;
+  }
+  .cell.bad {
+    box-shadow: inset 0 0 0 3px #e0405a;
+  }
+  .dot {
+    width: 22%;
+    height: 22%;
+    border-radius: 50%;
+    background: rgb(43 43 43 / 0.55);
+  }
+  .board.solved {
+    cursor: default;
+  }
+  .board.solved svg {
+    animation: bounce 0.6s ease-out;
+  }
+  @keyframes bounce {
+    40% { transform: scale(1.3); }
+  }
+</style>
