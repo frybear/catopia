@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">
   <defs>
-    <filter id="wobble">
-      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/>
-      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3">
+        <animate attributeName="seed" values="3;8;13" dur="0.5s" calcMode="discrete" repeatCount="indefinite"/>
+      </feTurbulence>
+      <feDisplacementMap in="SourceGraphic" scale="7"/>
     </filter>
     <style>
       * { animation-duration: 2s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
@@ -32,28 +34,33 @@
     <path d="M163 328 v8 M172 328 v8 M223 328 v8 M232 328 v8" stroke-width="2.5"/>
     <!-- head (bobs with breathing) -->
     <g class="breathe">
+    <g transform="rotate(-6 200 170)">
       <path d="M118 140 L112 62 L170 105 Z" fill="#ffd9a8"/>
-      <path d="M282 140 L288 62 L230 105 Z" fill="#ffd9a8"/>
+      <path d="M282 140 L292 90 L230 105 Z" fill="#ffd9a8"/>
+      <path d="M292 90 L326 106 L300 116 Z" fill="#ffd9a8"/>
       <path d="M125 120 L122 80 L152 103" fill="#ffb3c1" stroke-width="3"/>
-      <path d="M275 120 L278 80 L248 103" fill="#ffb3c1" stroke-width="3"/>
+      <path d="M274 124 L282 100 L250 107" fill="#ffb3c1" stroke-width="3"/>
       <path d="M200 95 C275 95 305 140 300 180 C295 225 250 240 200 240 C150 240 105 225 100 180 C95 140 125 95 200 95 Z" fill="#ffd9a8"/>
-      <path class="stripes" d="M185 102 l5 18 M200 99 v20 M215 102 l-5 18" stroke-width="3.5"/>
+      <path class="stripes" d="M183 104 l7 16 M199 99 l2 22 M215 104 l-3 11" stroke-width="3.5"/>
       <g class="eyesOpen">
-        <ellipse class="eye" cx="160" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
-        <ellipse class="eye" cx="240" cy="170" rx="13" ry="16" fill="#2b2b2b"/>
-        <circle cx="165" cy="163" r="4.5" fill="#fff" stroke="none"/>
-        <circle cx="245" cy="163" r="4.5" fill="#fff" stroke="none"/>
-        <circle cx="156" cy="176" r="2" fill="#fff" stroke="none"/>
-        <circle cx="236" cy="176" r="2" fill="#fff" stroke="none"/>
+        <circle class="eye" cx="157" cy="168" r="22" fill="#ffffff"/>
+        <circle class="eye" cx="242" cy="162" r="15" fill="#ffffff"/>
+        <circle cx="149" cy="177" r="9" fill="#2b2b2b"/>
+        <circle cx="249" cy="156" r="6.5" fill="#2b2b2b"/>
+        <circle cx="152" cy="173" r="3" fill="#fff" stroke="none"/>
+        <circle cx="251" cy="154" r="2" fill="#fff" stroke="none"/>
       </g>
       <g class="eyesShut">
-        <path d="M146 172 C152 180 168 180 174 172 M226 172 C232 180 248 180 254 172"/>
+        <path d="M137 170 C147 180 167 180 177 170 M229 164 C235 170 249 170 255 164"/>
       </g>
       <ellipse cx="135" cy="198" rx="14" ry="8" fill="#ffadbb" stroke="none" opacity="0.8"/>
       <ellipse cx="265" cy="198" rx="14" ry="8" fill="#ffadbb" stroke="none" opacity="0.8"/>
       <path d="M193 188 L207 188 L200 196 Z" fill="#ff8fa3" stroke-width="3"/>
-      <path d="M200 196 C200 206 188 210 183 202 M200 196 C200 206 212 210 217 202" stroke-width="3"/>
-      <path d="M128 182 L90 175 M128 192 L88 194 M272 182 L310 175 M272 192 L312 194" stroke-width="2.5"/>
+      <path d="M203 204 C202 219 216 222 216 206" fill="#ff8fa3" stroke-width="3"/>
+      <path d="M209 210 v6" stroke="#e0607a" stroke-width="2"/>
+      <path d="M200 196 C200 206 188 211 182 200 M200 196 C200 206 213 209 219 204" stroke-width="3"/>
+      <path d="M128 182 L90 172 M128 192 L94 196 L84 190 M272 182 L294 174 L314 180 M272 192 L312 196" stroke-width="2.5"/>
+    </g>
     </g>
   </g>
 </svg>

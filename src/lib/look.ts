@@ -20,18 +20,19 @@ export interface Coat {
   blush: string;
   /** Stripe color for tabbies, or null if this coat is always solid. */
   stripes: string | null;
+  /** The whites of the googly eyes. */
   eyes: string;
 }
 
 const INK = '#2b2b2b';
 
 export const COATS: Record<CoatId, Coat> = {
-  orange: { label: 'Orange', fur: '#ffd9a8', shade: '#eebf86', belly: '#fff3e0', innerEar: '#ffb3c1', blush: '#ffadbb', stripes: INK, eyes: INK },
-  cream: { label: 'Cream', fur: '#fff0d4', shade: '#eadbb9', belly: '#fffaf0', innerEar: '#ffc4cf', blush: '#ffb8c4', stripes: '#c9a46c', eyes: INK },
-  gray: { label: 'Gray', fur: '#c9ccd6', shade: '#aeb2bf', belly: '#eceef3', innerEar: '#f2b6c3', blush: '#f5a9b8', stripes: '#5d6170', eyes: INK },
-  brown: { label: 'Brown', fur: '#c8956a', shade: '#ae7c53', belly: '#ecd3b8', innerEar: '#f0a8b4', blush: '#f29aa8', stripes: '#6e4628', eyes: INK },
-  black: { label: 'Black', fur: '#55505c', shade: '#423e48', belly: '#6d6875', innerEar: '#c98fa0', blush: '#d98a9c', stripes: null, eyes: '#f2c94c' },
-  white: { label: 'White', fur: '#ffffff', shade: '#e8e4de', belly: '#fff6ec', innerEar: '#ffbfcb', blush: '#ffb0bf', stripes: null, eyes: INK },
+  orange: { label: 'Orange', fur: '#ffd9a8', shade: '#eebf86', belly: '#fff3e0', innerEar: '#ffb3c1', blush: '#ffadbb', stripes: INK, eyes: '#ffffff' },
+  cream: { label: 'Cream', fur: '#fff0d4', shade: '#eadbb9', belly: '#fffaf0', innerEar: '#ffc4cf', blush: '#ffb8c4', stripes: '#c9a46c', eyes: '#ffffff' },
+  gray: { label: 'Gray', fur: '#c9ccd6', shade: '#aeb2bf', belly: '#eceef3', innerEar: '#f2b6c3', blush: '#f5a9b8', stripes: '#5d6170', eyes: '#ffffff' },
+  brown: { label: 'Brown', fur: '#c8956a', shade: '#ae7c53', belly: '#ecd3b8', innerEar: '#f0a8b4', blush: '#f29aa8', stripes: '#6e4628', eyes: '#ffffff' },
+  black: { label: 'Black', fur: '#55505c', shade: '#423e48', belly: '#6d6875', innerEar: '#c98fa0', blush: '#d98a9c', stripes: null, eyes: '#f7d56b' },
+  white: { label: 'White', fur: '#ffffff', shade: '#e8e4de', belly: '#fff6ec', innerEar: '#ffbfcb', blush: '#ffb0bf', stripes: null, eyes: '#ffffff' },
 };
 
 export const DEFAULT_LOOK: CatLook = { coat: 'orange', pattern: 'tabby', size: 1 };
