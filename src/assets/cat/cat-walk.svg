@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <filter id="wobble">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"/>
+      <feDisplacementMap in="SourceGraphic" scale="4"/>
+    </filter>
+    <!-- one leg: hip at origin, hangs down -->
+    <g id="leg"><rect x="-12" y="-10" width="24" height="68" rx="12"/></g>
+    <style>
+      * { animation-duration: 0.8s; animation-iteration-count: infinite; animation-timing-function: steps(1, end); }
+      .fA { animation-name: fA; } .fB { animation-name: fB; } .fC { animation-name: fC; }
+      .bob { animation-name: bob; }
+      /* frame order: A, B, C, B — 0.2s each */
+      @keyframes fA { 0% {opacity:1} 25% {opacity:0} 100% {opacity:0} }
+      @keyframes fB { 0% {opacity:0} 25% {opacity:1} 50% {opacity:0} 75% {opacity:1} 100% {opacity:1} }
+      @keyframes fC { 0% {opacity:0} 50% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
+      @keyframes bob { 0% {transform:translateY(0)} 25% {transform:translateY(-4px)} 50% {transform:translateY(0)} 75% {transform:translateY(-4px)} 100% {transform:translateY(-4px)} }
+    </style>
+  </defs>
+  <ellipse cx="200" cy="262" rx="120" ry="9" fill="#2b2b2b" opacity="0.08"/>
+  <g filter="url(#wobble)" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+
+    <!-- far legs (darker, behind body) -->
+    <g fill="#eebf86">
+      <g class="fA"><use href="#leg" transform="translate(255 195) rotate(22)"/><use href="#leg" transform="translate(135 195) rotate(-22)"/></g>
+      <g class="fB"><use href="#leg" transform="translate(255 195)"/><use href="#leg" transform="translate(135 195)"/></g>
+      <g class="fC"><use href="#leg" transform="translate(255 195) rotate(-22)"/><use href="#leg" transform="translate(135 195) rotate(22)"/></g>
+    </g>
+
+    <g class="bob">
+      <!-- tail -->
+      <g fill="none">
+        <path class="fA" d="M115 165 C80 150 70 110 90 85 C98 75 112 80 106 92"/>
+        <path class="fB" d="M115 165 C78 158 62 125 75 98 C82 86 96 88 92 100"/>
+        <path class="fC" d="M115 165 C80 150 70 110 90 85 C98 75 112 80 106 92"/>
+      </g>
+      <!-- body -->
+      <path d="M110 170 C110 135 150 125 200 125 C255 125 290 140 290 175 C290 210 250 220 200 220 C150 220 110 205 110 170 Z" fill="#ffd9a8"/>
+      <path d="M170 128 l6 18 M190 126 l3 20 M210 126 l0 20" stroke-width="3.5" fill="none"/>
+      <!-- head -->
+      <path d="M268 100 L262 48 L298 76 Z" fill="#ffd9a8"/>
+      <path d="M312 78 L338 50 L340 102 Z" fill="#ffd9a8"/>
+      <path d="M318 80 L334 62 L336 94" fill="#ffb3c1" stroke-width="3"/>
+      <path d="M300 70 C350 70 362 105 358 128 C354 155 330 168 300 168 C268 168 245 155 242 125 C240 95 262 70 300 70 Z" fill="#ffd9a8"/>
+      <ellipse cx="320" cy="115" rx="10" ry="13" fill="#2b2b2b"/>
+      <circle cx="324" cy="109" r="3.5" fill="#fff" stroke="none"/>
+      <ellipse cx="318" cy="142" rx="12" ry="7" fill="#ffadbb" stroke="none" opacity="0.8"/>
+      <path d="M350 128 L360 128 L355 135 Z" fill="#ff8fa3" stroke-width="3"/>
+      <path d="M355 135 C355 143 346 146 342 140" stroke-width="3" fill="none"/>
+      <path d="M340 132 L378 126 M340 140 L378 142" stroke-width="2.5" fill="none"/>
+    </g>
+
+    <!-- near legs (in front of body) -->
+    <g fill="#ffd9a8">
+      <g class="fA"><use href="#leg" transform="translate(245 200) rotate(-22)"/><use href="#leg" transform="translate(145 200) rotate(22)"/></g>
+      <g class="fB"><use href="#leg" transform="translate(245 200)"/><use href="#leg" transform="translate(145 200)"/></g>
+      <g class="fC"><use href="#leg" transform="translate(245 200) rotate(22)"/><use href="#leg" transform="translate(145 200) rotate(-22)"/></g>
+    </g>
+  </g>
+</svg>

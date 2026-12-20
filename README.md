@@ -1,2 +1,28 @@
-# catopia
-Collect cute cats
+# Catopia
+
+Collect cute cats, solve puzzles, and make a cozy home for your cats.
+
+Built with [Svelte 5](https://svelte.dev), TypeScript and [Vite](https://vite.dev), and published to GitHub Pages.
+
+## Development
+
+```bash
+npm install
+npm run dev      # local dev server with hot reload
+npm test         # unit tests (Vitest)
+npm run check    # type check
+npm run build    # production build into dist/
+```
+
+## Layout
+
+- `src/assets/cat/`: cat art. `cat-idle.svg`, `cat-walk.svg` and `cat-sleep.svg` are self-animating sprites (CSS frame animation inside each SVG, transparent background); `doodle-cat.svg` is the original still drawing.
+- `src/lib/cat.ts`: cat behavior (idle → walk / sleep cycle, pokes).
+- `src/lib/CatSprite.svelte`: draws a cat for its current activity, anchored at its paws.
+- `src/lib/save.ts`: save data in `localStorage`, plus export/import codes (`CATOPIA1:…`) for moving progress between devices.
+- `src/App.svelte`: the test room.
+
+## Deployment
+
+`.github/workflows/deploy.yml` builds, tests and deploys to GitHub Pages on every push to `main`.
+In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**.
