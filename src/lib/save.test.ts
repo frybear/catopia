@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { decodeExport, emptySave, encodeExport, loadSave, parseSave, writeSave, type SaveData } from './save';
+
+class MemoryStorage implements Storage {
+  private items = new Map<string, string>();
+  get length() { return this.items.size; }
+  clear() { this.items.clear(); }
+  getItem(k: string) { return this.items.get(k) ?? null; }
+  key(i: number) { return [...this.items.keys()][i] ?? null; }
+  removeItem(k: string) { this.items.delete(k); }
+  setItem(k: string, v: string) { this.items.set(k, v); }
+}
+
+const sample: SaveData = {
+  version: 1,
+  updatedAt: 123,
+  cats: [{ id: 'a', name: 'Mochi 🍡', x: 0.25, y: 0.5, adoptedAt: 100 }],
+};
+
+describe('save', () => {
+  it('round-trips through storage', () => {
+    const storage = new MemoryStorage();
+    writeSave(sample, storage);
+    expect(loadSave(storage).cats).toEqual(sample.cats);
+  });
+
+  it('starts empty when nothing or garbage is stored', () => {
+    const storage = new MemoryStorage();
+    expect(loadSave(storage).cats).toEqual([]);
+    storage.setItem('catopia.save', '{not json');
+    expect(loadSave(storage).cats).toEqual([]);
+  });
+
+  it('round-trips through an export code, including non-ASCII names', () => {
+    const code = encodeExport(sample);
+    expect(code.startsWith('CATOPIA1:')).toBe(true);
+    expect(decodeExport(code)).toEqual(sample);
+    // Line breaks added by a chat app or email are ignored.
+    expect(decodeExport(code.slice(0, 20) + '\n ' + code.slice(20))).toEqual(sample);
+  });
+
+  it('rejects codes that are not save codes or are damaged', () => {
+    expect(() => decodeExport('hello')).toThrow(/doesn't look like/);
+    expect(() => decodeExport(encodeExport(sample).slice(0, 30))).toThrow(/damaged/);
+  });
+
+  it('rejects unknown versions and clamps positions', () => {
+    expect(() => parseSave({ ...emptySave(), version: 99 })).toThrow(/version/);
+    const parsed = parseSave({ version: 1, cats: [{ id: 'b', name: 'Bean', x: 5, y: -1 }] });
+    expect(parsed.cats[0]).toMatchObject({ x: 1, y: 0 });
+  });
+});

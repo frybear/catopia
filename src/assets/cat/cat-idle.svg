@@ -18,7 +18,7 @@
       @keyframes eyesShut { 0% {opacity:0} 80% {opacity:1} 90% {opacity:0} 100% {opacity:0} }
     </style>
   </defs>
-  <rect width="400" height="400" fill="#fffaf0"/>
+  <ellipse cx="200" cy="344" rx="100" ry="9" fill="#2b2b2b" opacity="0.08"/>
   <g filter="url(#wobble)" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <!-- tail (two frames) -->
     <path class="tailA" d="M270 310 C330 300 350 250 320 220 C305 205 290 220 300 232"/>

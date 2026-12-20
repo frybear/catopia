@@ -16,7 +16,6 @@
       @keyframes z3 { 0% {opacity:0} 50% {opacity:1} 75% {opacity:0} 100% {opacity:0} }
     </style>
   </defs>
-  <rect width="400" height="300" fill="#fffaf0"/>
   <ellipse cx="210" cy="252" rx="150" ry="10" fill="#2b2b2b" opacity="0.08"/>
   <g filter="url(#wobble)" stroke="#2b2b2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
     <!-- curled body (breathes) -->

@@ -1,0 +1,168 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import CatSprite from './lib/CatSprite.svelte';
+  import SaveDialog from './lib/SaveDialog.svelte';
+  import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
+  import { SAVE_VERSION, loadSave, writeSave, type SaveData } from './lib/save';
+
+  let cats = $state<LiveCat[]>(loadSave().cats.map((c) => wake(c)));
+  let roomWidth = $state(0);
+  let roomHeight = $state(0);
+  let saveSnapshot = $state<SaveData | null>(null);
+
+  function currentSave(): SaveData {
+    return { version: SAVE_VERSION, updatedAt: Date.now(), cats: cats.map((c) => $state.snapshot(c.data)) };
+  }
+
+  function persist() {
+    writeSave(currentSave());
+  }
+
+  function spawnCat() {
+    cats.push(wake(newCat()));
+    persist();
+  }
+
+  function clearCats() {
+    if (cats.length && !confirm('Remove all cats from this room?')) return;
+    cats = [];
+    persist();
+  }
+
+  function importSave(data: SaveData) {
+    cats = data.cats.map((c) => wake(c));
+    persist();
+  }
+
+  onMount(() => {
+    let last = performance.now();
+    let raf = requestAnimationFrame(function frame(now) {
+      // Cap the step so a cat doesn't teleport after the tab was in the background.
+      const dt = Math.min((now - last) / 1000, 0.1);
+      last = now;
+      for (const cat of cats) step(cat, dt, roomWidth, roomHeight);
+      raf = requestAnimationFrame(frame);
+    });
+    // Positions change every frame, so save them now and then rather than constantly.
+    const timer = setInterval(persist, 5000);
+    const onHide = () => document.visibilityState === 'hidden' && persist();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', persist);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', persist);
+    };
+  });
+</script>
+
+<main>
+  <header>
+    <h1>Catopia <small>test room</small></h1>
+    <div class="actions">
+      <button class="primary" onclick={spawnCat}>+ Spawn cat</button>
+      <button onclick={clearCats}>Clear</button>
+      <button onclick={() => (saveSnapshot = currentSave())}>Save &amp; sync</button>
+    </div>
+  </header>
+
+  <div class="room" bind:clientWidth={roomWidth} bind:clientHeight={roomHeight}>
+    {#if cats.length === 0}
+      <p class="empty">No cats yet. Press <b>Spawn cat</b>!</p>
+    {/if}
+    {#each cats as cat (cat.data.id)}
+      <button
+        class="cat"
+        title="{cat.data.name} ({cat.activity === 'sleep' ? 'sleeping' : cat.activity === 'walk' ? 'walking' : 'idle'})"
+        aria-label={cat.data.name}
+        style:left="{cat.data.x * roomWidth}px"
+        style:top="{cat.data.y * roomHeight}px"
+        style:z-index={Math.round(cat.data.y * 1000)}
+        onclick={() => poke(cat)}
+      >
+        <CatSprite activity={cat.activity} facing={cat.facing} />
+      </button>
+    {/each}
+  </div>
+
+  <footer>{cats.length} {cats.length === 1 ? 'cat' : 'cats'} · click a cat to wake it or make it stop</footer>
+</main>
+
+{#if saveSnapshot}
+  <SaveDialog save={saveSnapshot} onImport={importSave} onClose={() => (saveSnapshot = null)} />
+{/if}
+
+<style>
+  main {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.6rem 1rem;
+    border-bottom: 3px solid var(--ink);
+    background: #ffe8c7;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  h1 small {
+    font-size: 0.9rem;
+    font-weight: normal;
+    opacity: 0.6;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+  }
+  .room {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background:
+      linear-gradient(to bottom, transparent 0 14%, rgb(43 43 43 / 0.08) 14% calc(14% + 3px), transparent 0),
+      #fffaf0;
+  }
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    opacity: 0.6;
+  }
+  /* The button is a 0x0 anchor at the cat's paws; the drawing hangs off it. */
+  .cat {
+    position: absolute;
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    translate: none;
+    cursor: pointer;
+  }
+  .cat::after {
+    /* Clickable area around the body. */
+    content: '';
+    position: absolute;
+    left: -55px;
+    top: -110px;
+    width: 110px;
+    height: 115px;
+  }
+  footer {
+    padding: 0.35rem 1rem;
+    font-size: 0.8rem;
+    opacity: 0.7;
+    border-top: 2px dashed rgb(43 43 43 / 0.2);
+  }
+</style>
