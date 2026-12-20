@@ -16,6 +16,7 @@ const sample: SaveData = {
   updatedAt: 123,
   cats: [{ id: 'a', name: 'Mochi 🍡', x: 0.25, y: 0.5, adoptedAt: 100, look: { coat: 'gray', pattern: 'solid', face: 'derp', size: 1.1 } }],
   bestTimes: { 'minesweeper:easy': 42.5 },
+  settings: { 'minesweeper.noGuess': false },
 };
 
 describe('save', () => {
@@ -76,5 +77,11 @@ describe('best times in saves', () => {
     expect(parseSave({ version: 1, cats: [] }).bestTimes).toEqual({});
     const parsed = parseSave({ version: 1, cats: [], bestTimes: { 'minesweeper:easy': 30, bad: 'x', neg: -1 } });
     expect(parsed.bestTimes).toEqual({ 'minesweeper:easy': 30 });
+  });
+
+  it('keeps only on/off settings', () => {
+    expect(parseSave({ version: 1, cats: [] }).settings).toEqual({});
+    const parsed = parseSave({ version: 1, cats: [], settings: { 'minesweeper.noGuess': false, odd: 'yes' } });
+    expect(parsed.settings).toEqual({ 'minesweeper.noGuess': false });
   });
 });

@@ -1,5 +1,7 @@
 // Minesweeper rules, with no UI. The board is mutated in place.
 
+import { gridNeighbors, isSolvableWithoutGuessing } from './solver';
+
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
 export const DIFFICULTIES: Record<Difficulty, { label: string; rows: number; cols: number; mines: number }> = {
@@ -27,9 +29,11 @@ export interface Board {
   status: Status;
   /** The mine that was clicked, when lost. */
   exploded: number | null;
+  /** Make a board that can be solved from the first click without guessing. */
+  noGuess: boolean;
 }
 
-export function createBoard(rows: number, cols: number, mines: number): Board {
+export function createBoard(rows: number, cols: number, mines: number, noGuess = false): Board {
   if (mines >= rows * cols) throw new Error('Too many mines for the board');
   return {
     rows,
@@ -38,21 +42,12 @@ export function createBoard(rows: number, cols: number, mines: number): Board {
     cells: Array.from({ length: rows * cols }, () => ({ mine: false, adjacent: 0, state: 'hidden' })),
     status: 'ready',
     exploded: null,
+    noGuess,
   };
 }
 
 export function neighbors(board: Board, index: number): number[] {
-  const r = Math.floor(index / board.cols);
-  const c = index % board.cols;
-  const out: number[] = [];
-  for (let dr = -1; dr <= 1; dr++) {
-    for (let dc = -1; dc <= 1; dc++) {
-      if (dr === 0 && dc === 0) continue;
-      const nr = r + dr, nc = c + dc;
-      if (nr >= 0 && nr < board.rows && nc >= 0 && nc < board.cols) out.push(nr * board.cols + nc);
-    }
-  }
-  return out;
+  return gridNeighbors(board.rows, board.cols, index);
 }
 
 /**
@@ -64,7 +59,10 @@ export function placeMines(board: Board, safeIndex: number, rng: () => number = 
   const total = board.rows * board.cols;
   const keepClear = total - around.size >= board.mines ? around : new Set([safeIndex]);
   const spots: number[] = [];
-  for (let i = 0; i < total; i++) if (!keepClear.has(i)) spots.push(i);
+  for (let i = 0; i < total; i++) {
+    board.cells[i].mine = false;
+    if (!keepClear.has(i)) spots.push(i);
+  }
   // Partial Fisher–Yates shuffle: the first `mines` spots get mines.
   for (let i = 0; i < board.mines; i++) {
     const j = i + Math.floor(rng() * (spots.length - i));
@@ -74,6 +72,23 @@ export function placeMines(board: Board, safeIndex: number, rng: () => number = 
   for (let i = 0; i < total; i++) {
     board.cells[i].adjacent = neighbors(board, i).filter((n) => board.cells[n].mine).length;
   }
+}
+
+/** Most boards tried before settling for a random one. Hard needs about 40 on average. */
+const MAX_NO_GUESS_TRIES = 3000;
+
+/**
+ * Places mines so the board can be solved from `safeIndex` by logic alone,
+ * trying random boards until one passes. Returns false if none was found in
+ * time, leaving the last (random) board in place.
+ */
+export function placeMinesNoGuess(board: Board, safeIndex: number, rng: () => number = Math.random): boolean {
+  for (let t = 0; t < MAX_NO_GUESS_TRIES; t++) {
+    placeMines(board, safeIndex, rng);
+    const mines = board.cells.map((c) => c.mine);
+    if (isSolvableWithoutGuessing(mines, board.rows, board.cols, safeIndex)) return true;
+  }
+  return false;
 }
 
 export function flagCount(board: Board): number {
@@ -103,7 +118,8 @@ function lose(board: Board, index: number): void {
 export function reveal(board: Board, index: number, rng: () => number = Math.random): void {
   if (isOver(board)) return;
   if (board.status === 'ready') {
-    placeMines(board, index, rng);
+    if (board.noGuess) placeMinesNoGuess(board, index, rng);
+    else placeMines(board, index, rng);
     board.status = 'playing';
   }
   const start = board.cells[index];

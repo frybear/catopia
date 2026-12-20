@@ -11,6 +11,7 @@
   const initialSave = loadSave();
   let cats = $state<LiveCat[]>(initialSave.cats.map((c) => wake(c)));
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
+  let settings = $state<Record<string, boolean>>(initialSave.settings);
   let screen = $state<'room' | 'minesweeper'>('room');
   let roomWidth = $state(0);
   let roomHeight = $state(0);
@@ -22,6 +23,7 @@
       updatedAt: Date.now(),
       cats: cats.map((c) => $state.snapshot(c.data)),
       bestTimes: $state.snapshot(bestTimes),
+      settings: $state.snapshot(settings),
     };
   }
 
@@ -43,6 +45,7 @@
   function importSave(data: SaveData) {
     cats = data.cats.map((c) => wake(c));
     bestTimes = data.bestTimes;
+    settings = data.settings;
     persist();
   }
 
@@ -91,7 +94,15 @@
   </header>
 
   {#if screen === 'minesweeper'}
-    <div class="screen"><Minesweeper {bestTimes} onWin={recordWin} /></div>
+    <div class="screen"><Minesweeper
+        {bestTimes}
+        noGuess={settings['minesweeper.noGuess'] ?? true}
+        onWin={recordWin}
+        onNoGuessChange={(on) => {
+          settings['minesweeper.noGuess'] = on;
+          persist();
+        }}
+      /></div>
   {/if}
 
   <!-- Hidden rather than removed while a game is open: with no size, the cats just pause. -->

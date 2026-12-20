@@ -4,15 +4,21 @@
 
   let {
     bestTimes,
+    noGuess,
     onWin,
+    onNoGuessChange,
   }: {
     bestTimes: Record<string, number>;
+    /** Only deal boards that can be solved without guessing. */
+    noGuess: boolean;
     /** Called once per win, with the time in seconds. */
     onWin: (difficulty: Difficulty, seconds: number) => void;
+    onNoGuessChange: (on: boolean) => void;
   } = $props();
 
   let difficulty = $state<Difficulty>('easy');
-  let board = $state(newBoard('easy'));
+  // svelte-ignore state_referenced_locally
+  let board = $state(newBoard('easy', noGuess));
   let flagMode = $state(false);
   let startedAt = $state<number | null>(null);
   let endedAt = $state<number | null>(null);
@@ -22,14 +28,14 @@
   const ticker = setInterval(() => (now = performance.now()), 250);
   onDestroy(() => clearInterval(ticker));
 
-  function newBoard(d: Difficulty) {
+  function newBoard(d: Difficulty, guessFree: boolean) {
     const { rows, cols, mines } = DIFFICULTIES[d];
-    return createBoard(rows, cols, mines);
+    return createBoard(rows, cols, mines, guessFree);
   }
 
   function newGame(d: Difficulty = difficulty) {
     difficulty = d;
-    board = newBoard(d);
+    board = newBoard(d, noGuess);
     startedAt = null;
     endedAt = null;
     lastWin = null;
@@ -113,6 +119,21 @@
       </button>
       <button onclick={() => newGame()}>New game</button>
     </div>
+  </div>
+
+  <div class="options">
+    <label title="Every board can be finished by logic alone, with no 50/50 guesses">
+      <input
+        type="checkbox"
+        checked={noGuess}
+        onchange={(e) => {
+          onNoGuessChange(e.currentTarget.checked);
+          // A board already being played keeps its yarn; the next one follows the setting.
+          if (board.status === 'ready') board.noGuess = e.currentTarget.checked;
+        }}
+      />
+      No-guess boards
+    </label>
   </div>
 
   <p class="hint">
@@ -210,6 +231,20 @@
   }
   button.on {
     background: #ffe08a;
+  }
+  .options {
+    font-size: 0.85rem;
+  }
+  .options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    cursor: pointer;
+  }
+  .options input {
+    width: 1.05rem;
+    height: 1.05rem;
+    accent-color: #e0607a;
   }
   .hint {
     margin: 0;
