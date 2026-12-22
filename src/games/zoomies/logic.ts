@@ -1,0 +1,104 @@
+// Zoomies: a board of bendy arrows. Tap one and it zooms off the board in the
+// direction its head points, its body following the head's track, unless
+// another arrow sits anywhere in front of the head. Clear the board.
+//
+// Puzzles are built backwards: each new arrow's path ahead must be clear of
+// the arrows already placed. Removing them in reverse order then always
+// works, so every board can be cleared (and since taking an arrow away never
+// blocks another, any arrow that's free now stays free).
+
+export type Dir = 0 | 1 | 2 | 3; // up, right, down, left
+export const DR = [-1, 0, 1, 0];
+export const DC = [0, 1, 0, -1];
+
+export interface Arrow {
+  id: number;
+  /** Cells from tail to head. */
+  cells: number[];
+  /** The way the head points (and the arrow moves). */
+  dir: Dir;
+}
+
+export type Level = 'small' | 'medium' | 'large';
+
+export const LEVELS: Record<Level, { label: string; size: number; maxLength: number }> = {
+  small: { label: '6×6', size: 6, maxLength: 4 },
+  medium: { label: '8×8', size: 8, maxLength: 5 },
+  large: { label: '11×11', size: 11, maxLength: 6 },
+};
+
+export const HEARTS = 3;
+
+type Rng = () => number;
+
+/** The cells in front of `cell` going `dir`, up to the edge. */
+export function ray(size: number, cell: number, dir: Dir): number[] {
+  const out: number[] = [];
+  let r = Math.floor(cell / size) + DR[dir], c = (cell % size) + DC[dir];
+  while (r >= 0 && r < size && c >= 0 && c < size) {
+    out.push(r * size + c);
+    r += DR[dir];
+    c += DC[dir];
+  }
+  return out;
+}
+
+function step(size: number, cell: number, dir: Dir): number | null {
+  const r = Math.floor(cell / size) + DR[dir], c = (cell % size) + DC[dir];
+  return r >= 0 && r < size && c >= 0 && c < size ? r * size + c : null;
+}
+
+export function generate(level: Level, rng: Rng = Math.random): Arrow[] {
+  const { size, maxLength } = LEVELS[level];
+  const n = size * size;
+  const owner = new Int32Array(n).fill(-1);
+  const arrows: Arrow[] = [];
+  for (let attempt = 0; attempt < n * 60 && arrows.length < n; attempt++) {
+    const head = Math.floor(rng() * n);
+    if (owner[head] !== -1) continue;
+    const dir = Math.floor(rng() * 4) as Dir;
+    const ahead = ray(size, head, dir);
+    if (ahead.some((i) => owner[i] !== -1)) continue;
+    const front = new Set(ahead);
+    // The cell behind the head is the start of the body.
+    const neck = step(size, head, ((dir + 2) % 4) as Dir);
+    if (neck === null || owner[neck] !== -1) continue;
+    const cells = [head, neck];
+    const want = 2 + Math.floor(rng() * (maxLength - 1));
+    while (cells.length < want) {
+      const last = cells[cells.length - 1];
+      const options = ([0, 1, 2, 3] as Dir[])
+        .map((d) => step(size, last, d))
+        .filter((j): j is number => j !== null && owner[j] === -1 && !cells.includes(j) && !front.has(j));
+      if (!options.length) break;
+      cells.push(options[Math.floor(rng() * options.length)]);
+    }
+    const id = arrows.length;
+    for (const i of cells) owner[i] = id;
+    arrows.push({ id, cells: cells.reverse(), dir });
+  }
+  return arrows;
+}
+
+/** Which arrow owns each cell (-1 for none), among the arrows still on the board. */
+export function ownerMap(size: number, arrows: Arrow[]): Int32Array {
+  const owner = new Int32Array(size * size).fill(-1);
+  for (const a of arrows) for (const i of a.cells) owner[i] = a.id;
+  return owner;
+}
+
+/** The first arrow in front of this one's head, or null if it can zoom off. */
+export function blocker(size: number, arrow: Arrow, owner: Int32Array): { id: number; distance: number } | null {
+  const ahead = ray(size, arrow.cells[arrow.cells.length - 1], arrow.dir);
+  for (let k = 0; k < ahead.length; k++) {
+    const o = owner[ahead[k]];
+    if (o !== -1 && o !== arrow.id) return { id: o, distance: k };
+  }
+  return null;
+}
+
+/** Arrows that can zoom off right now. */
+export function freeArrows(size: number, arrows: Arrow[]): Arrow[] {
+  const owner = ownerMap(size, arrows);
+  return arrows.filter((a) => !blocker(size, a, owner));
+}

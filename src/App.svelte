@@ -6,6 +6,7 @@
   import type { Difficulty } from './games/minesweeper/logic';
   import Trivia from './games/trivia/Trivia.svelte';
   import WordPounce from './games/wordpounce/WordPounce.svelte';
+  import Zoomies from './games/zoomies/Zoomies.svelte';
   import StarBattle from './games/starbattle/StarBattle.svelte';
   import Sudoku from './games/sudoku/Sudoku.svelte';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
@@ -17,8 +18,8 @@
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
   let highScores = $state<Record<string, number>>(initialSave.highScores);
-  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku' | 'wordpounce'>('room');
-  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku', wordpounce: 'word pounce' };
+  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku' | 'wordpounce' | 'zoomies'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku', wordpounce: 'word pounce', zoomies: 'zoomies' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -109,6 +110,7 @@
         <button onclick={() => (screen = 'starbattle')}>⭐ Star Battle</button>
         <button onclick={() => (screen = 'sudoku')}>🔢 Sudoku</button>
         <button onclick={() => (screen = 'wordpounce')}>🔤 Word Pounce</button>
+        <button onclick={() => (screen = 'zoomies')}>➶ Zoomies</button>
         <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
@@ -127,6 +129,8 @@
           persist();
         }}
       /></div>
+  {:else if screen === 'zoomies'}
+    <div class="screen"><Zoomies {bestTimes} onWin={recordBestTime} /></div>
   {:else if screen === 'wordpounce'}
     <div class="screen"><WordPounce {highScores} onScore={recordHighScore} /></div>
   {:else if screen === 'trivia'}

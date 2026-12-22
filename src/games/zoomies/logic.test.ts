@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { LEVELS, blocker, freeArrows, generate, ownerMap, ray, type Arrow, type Level } from './logic';
+
+describe('zoomies', () => {
+  for (const level of Object.keys(LEVELS) as Level[]) {
+    it(`makes ${level} boards that can always be cleared`, () => {
+      const { size } = LEVELS[level];
+      for (let t = 0; t < 20; t++) {
+        let arrows = generate(level);
+        // Arrows don't overlap, bodies are connected, and the neck lines up with the head.
+        const owner = ownerMap(size, arrows);
+        expect(new Set(arrows.flatMap((a) => a.cells)).size).toBe(arrows.flatMap((a) => a.cells).length);
+        for (const a of arrows) {
+          expect(a.cells.length).toBeGreaterThanOrEqual(2);
+          for (let k = 1; k < a.cells.length; k++) {
+            const d = Math.abs(a.cells[k] - a.cells[k - 1]);
+            expect(d === 1 || d === size).toBe(true);
+          }
+          const head = a.cells[a.cells.length - 1], neck = a.cells[a.cells.length - 2];
+          expect(ray(size, neck, a.dir)[0]).toBe(head);
+          expect(owner[head]).toBe(a.id);
+        }
+        // Fairly full.
+        expect(owner.filter((o) => o !== -1).length).toBeGreaterThan(size * size * 0.6);
+        // Greedily removing any free arrow clears everything.
+        while (arrows.length) {
+          const free = freeArrows(size, arrows);
+          expect(free.length).toBeGreaterThan(0);
+          const pick = free[Math.floor(Math.random() * free.length)];
+          arrows = arrows.filter((a) => a !== pick);
+        }
+      }
+    });
+  }
+
+  it('finds the first arrow in the way', () => {
+    // 4x4: arrow 0 points right from (0,1); arrow 1 sits at (0,3)-(1,3).
+    const arrows: Arrow[] = [
+      { id: 0, cells: [0, 1], dir: 1 },
+      { id: 1, cells: [7, 3], dir: 0 },
+    ];
+    const owner = ownerMap(4, arrows);
+    expect(blocker(4, arrows[0], owner)).toEqual({ id: 1, distance: 1 });
+    expect(blocker(4, arrows[1], owner)).toBeNull();
+  });
+});
