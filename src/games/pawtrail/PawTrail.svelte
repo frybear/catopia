@@ -252,9 +252,21 @@
         [ex - tx * 0.16 + ty * 0.1, ey - ty * 0.16 - tx * 0.1],
       ];
       const [lx, ly] = [ex - tx * 0.1, ey - ty * 0.1];
-      return { a, d: `M${sx} ${sy} Q${qx} ${qy} ${lx} ${ly}`, head: head.map((p) => p.join(',')).join(' ') };
+      // The curve's midpoint, for marking a ruled-out link.
+      const mid = [0.25 * sx + 0.5 * qx + 0.25 * lx, 0.25 * sy + 0.5 * qy + 0.25 * ly];
+      return { a, d: `M${sx} ${sy} Q${qx} ${qy} ${lx} ${ly}`, head: head.map((p) => p.join(',')).join(' '), mid };
   }
   const links = $derived(next.flatMap((b, a) => (b === -1 ? [] : [curve(a, b)])));
+  /**
+   * Links hints have ruled out, drawn faintly with a cross, while the square
+   * they start from still has no link out.
+   */
+  const bannedLinks = $derived(
+    [...banned].flatMap((key) => {
+      const [a, b] = key.split('>').map(Number);
+      return next[a] === -1 ? [{ key, ...curve(a, b) }] : [];
+    }),
+  );
   /** The link a hint is about, drawn dashed. */
   const hintLink = $derived(hint && !solved ? curve(hint.link[0], hint.link[1]) : null);
 </script>
@@ -366,6 +378,15 @@
             </g>
           {/each}
         {/if}
+        {#if !solved}
+          {#each bannedLinks as l (l.key)}
+            <g class="banned">
+              <path d={l.d} />
+              <polygon points={l.head} />
+              <path class="cross" d={`M${l.mid[0] - 0.1} ${l.mid[1] - 0.1} l0.2 0.2 m0 -0.2 l-0.2 0.2`} />
+            </g>
+          {/each}
+        {/if}
         {#if hintLink && hint}
           <g class={['hinted', hint.kind]}>
             <path d={hintLink.d} />
@@ -469,6 +490,21 @@
   }
   .sq.hint-end {
     box-shadow: inset 0 0 0 3px #7a52d6;
+  }
+  .links g.banned {
+    opacity: 0.55;
+  }
+  .links .banned path {
+    stroke: #d8443c;
+    stroke-width: 0.04;
+    stroke-dasharray: 0.06 0.08;
+  }
+  .links .banned polygon {
+    fill: #d8443c;
+  }
+  .links .banned path.cross {
+    stroke-width: 0.07;
+    stroke-dasharray: none;
   }
   .links g.hinted {
     opacity: 1;

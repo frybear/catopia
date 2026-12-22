@@ -89,7 +89,7 @@ export function pawHint(p: Puzzle, next: number[], banned: Set<string>): PawHint
       case 'numbers': return `${name(x, runs)} isn't ${r.a + 1}`;
       case 'past-end': return `${name(x, runs)} starts a run of ${r.len} squares, which would go past square ${n}`;
       case 'clash': return `${name(x, runs)} starts a run of ${r.len} squares, which would need numbers ${r.from}–${r.from + r.len - 1}, but ${r.x} is already taken`;
-      case 'banned': return `going to ${name(x, runs)} was ruled out by an earlier hint`;
+      case 'banned': return `going to ${name(x, runs)} is crossed out (an earlier hint ruled it out)`;
       default: return `${name(x, runs)} can't come next`;
     }
   };
@@ -101,7 +101,7 @@ export function pawHint(p: Puzzle, next: number[], banned: Set<string>): PawHint
       case 'numbers': return `${name(x, runs)} isn't ${r.b - 1}`;
       case 'before-start': return `${name(x, runs)} ends a run of ${r.len} squares, which would have to start before square 1`;
       case 'clash': return `${name(x, runs)} ends a run of ${r.len} squares, which would need numbers ${r.from}–${r.from + r.len - 1}, but ${r.x} is already taken`;
-      case 'banned': return `coming from ${name(x, runs)} was ruled out by an earlier hint`;
+      case 'banned': return `coming from ${name(x, runs)} is crossed out (an earlier hint ruled it out)`;
       default: return `${name(x, runs)} can't come before it`;
     }
   };
