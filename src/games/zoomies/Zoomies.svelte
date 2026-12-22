@@ -1,6 +1,22 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { DC, DR, HEARTS, LEVELS, blocker, freeArrows, generate, ownerMap, ray, type Arrow, type Level } from './logic';
+  import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import {
+    DC,
+    DIFFICULTIES,
+    DR,
+    HEARTS,
+    LEVELS,
+    blocker,
+    freeArrows,
+    generate,
+    ownerMap,
+    ray,
+    type Arrow,
+    type Board,
+    type Difficulty,
+    type Level,
+  } from './logic';
 
   let {
     bestTimes,
@@ -13,9 +29,15 @@
 
   const COLORS = ['#f07a8c', '#f5a142', '#d9b52f', '#6cc070', '#3fb0ac', '#5b8def', '#9a7be0', '#e07ac0'];
 
+  /** The settings picked; the board on show keeps its own until a new one arrives. */
   let level = $state<Level>('small');
-  const first = generate('small');
-  let puzzle = $state<Arrow[]>(first);
+  let difficulty = $state<Difficulty>('easy');
+  const first = generate('small', 'easy');
+  prefetch({ game: 'zoomies', level: 'small', difficulty: 'easy' });
+  let board = $state<Board & { level: Level }>({ ...first, level: 'small' });
+  let loading = $state(false);
+  let request = 0;
+  let puzzle = $state<Arrow[]>(first.arrows);
   /** Arrows still on the board (not counting ones flying off). */
   let present = $state<Arrow[]>([]);
   let hearts = $state(HEARTS);
@@ -28,12 +50,12 @@
   let hit = $state<number | null>(null);
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
 
-  const size = $derived(LEVELS[level].size);
+  const size = $derived(LEVELS[board.level].size);
   const owner = $derived(ownerMap(size, present));
   const lost = $derived(hearts <= 0);
   const solved = $derived(solvedAt !== null);
   const seconds = $derived(startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)));
-  const timeKey = $derived(`zoomies:${level}`);
+  const timeKey = $derived(`zoomies:${board.level}:${board.difficulty}`);
   const best = $derived(bestTimes[timeKey]);
 
   const ticker = setInterval(() => (now = performance.now()), 250);
@@ -55,9 +77,16 @@
     anims = {};
   }
 
-  function newPuzzle(l: Level = level) {
+  async function newPuzzle(l: Level = level, d: Difficulty = difficulty) {
     level = l;
-    reset(generate(l));
+    difficulty = d;
+    const mine = ++request;
+    loading = true;
+    const next = await nextPuzzle({ game: 'zoomies', level: l, difficulty: d });
+    if (mine !== request) return; // a newer request replaced this one
+    loading = false;
+    board = { ...next, level: l };
+    reset(next.arrows);
   }
 
   // ---- animation -------------------------------------------------------------
@@ -76,7 +105,7 @@
   }
   let anims = $state<Record<number, Anim>>({});
   let frame = 0;
-  reset(first);
+  reset(first.arrows);
 
   const center = (i: number): [number, number] => [(i % size) + 0.5, Math.floor(i / size) + 0.5];
 
@@ -144,7 +173,7 @@
   // ---- playing ---------------------------------------------------------------
 
   function tap(e: PointerEvent) {
-    if (solved || lost) return;
+    if (solved || lost || loading) return;
     const svg = e.currentTarget as SVGSVGElement;
     const r = svg.getBoundingClientRect();
     const c = Math.floor(((e.clientX - r.left) / r.width) * size);
@@ -175,7 +204,7 @@
   }
 
   function hint() {
-    if (solved || lost) return;
+    if (solved || lost || loading) return;
     const free = freeArrows(size, present);
     if (!free.length) return;
     hinted = free[Math.floor(Math.random() * free.length)].id;
@@ -195,10 +224,17 @@
 
 <div class="game">
   <div class="bar">
-    <div class="group" role="group" aria-label="Board size">
-      {#each Object.entries(LEVELS) as [id, l] (id)}
-        <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
-      {/each}
+    <div class="pickers">
+      <div class="group" role="group" aria-label="Board size">
+        {#each Object.entries(LEVELS) as [id, l] (id)}
+          <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
+        {/each}
+      </div>
+      <div class="group" role="group" aria-label="Difficulty">
+        {#each Object.entries(DIFFICULTIES) as [id, label] (id)}
+          <button class={{ on: id === difficulty }} onclick={() => newPuzzle(level, id as Difficulty)}>{label}</button>
+        {/each}
+      </div>
     </div>
     <div class="stats">
       <span class="hearts" title="Hearts left" aria-label={`${hearts} hearts left`}>
@@ -209,19 +245,22 @@
       {#if best !== undefined}<span class="best" title="Your best time">Best {best}s</span>{/if}
     </div>
     <div class="group">
-      <button onclick={hint} disabled={solved || lost}>💡 Hint</button>
-      <button onclick={() => reset(puzzle)}>Restart</button>
+      <button onclick={hint} disabled={solved || lost || loading}>💡 Hint</button>
+      <button onclick={() => reset(puzzle)} disabled={loading}>Restart</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
   <p class="hint">
-    {#if solved}
+    {#if loading}
+      Making a board…
+    {:else if solved}
       <b>Cleared!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count boards cleared without hints).{/if}
     {:else if lost}
       <b>Out of hearts!</b> Restart this board or try a new one.
     {:else}
+      {#if board.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[board.difficulty]}.</i>{/if}
       Tap an arrow to send it zooming off the way it points. If another arrow is in the way, it bumps and you lose a
       heart. Clear the board!
     {/if}
@@ -229,7 +268,7 @@
 
   <div class="scroll">
     <svg
-      class={['board', { done: solved || lost }]}
+      class={['board', { done: solved || lost, loading }]}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label="Arrow board"
@@ -256,6 +295,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    overflow-y: auto;
     padding: 0.75rem 1rem;
     box-sizing: border-box;
     gap: 0.5rem;
@@ -297,11 +337,11 @@
     font-size: 0.9rem;
   }
   .scroll {
-    flex: 1;
-    min-height: 0;
+    /* Takes the board's full size; on short screens the page scrolls instead of cropping it. */
+    flex: 1 0 auto;
     display: grid;
     place-items: center;
-    overflow: auto;
+    padding-bottom: 0.5rem;
   }
   .board {
     width: min(100%, 34rem, max(16rem, calc(100dvh - 13rem)));
@@ -316,6 +356,15 @@
     cursor: pointer;
     /* Arrows fly off past the edge; hide them once they leave. */
     overflow: hidden;
+  }
+  .board.loading {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
   }
   .board.done {
     cursor: default;

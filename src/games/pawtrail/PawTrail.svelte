@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { DIRS, LEVELS, along, generate, type Level, type Puzzle } from './logic';
+  import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import { DIFFICULTIES, LEVELS, along, generate, type Difficulty, type Level, type Puzzle } from './logic';
+
+  /** 4×4 boards never need the hardest reasoning. */
+  const allowed = (l: Level, d: Difficulty) => !(l === 'small' && d === 'hard');
 
   let {
     bestTimes,
@@ -13,8 +17,14 @@
 
   const TINTS = ['#ffdfe5', '#d8e4ff', '#fff4b8', '#e7dafc', '#cdeeea', '#ffe9c7', '#dff3c9', '#fbdcf0'];
 
+  /** The settings picked; the puzzle on show keeps its own until a new one arrives. */
   let level = $state<Level>('small');
-  const first = generate('small');
+  let difficulty = $state<Difficulty>('easy');
+  const first = generate('small', 'easy');
+  prefetch({ game: 'pawtrail', level: 'small', difficulty: 'easy' });
+  let puzzleLevel = $state<Level>('small');
+  let loading = $state(false);
+  let request = 0;
   let puzzle = $state<Puzzle>(first);
   /** The square each square links to, or -1. */
   let next = $state<number[]>(new Array(first.size * first.size).fill(-1));
@@ -34,7 +44,7 @@
   const n = $derived(size * size);
   const solved = $derived(solvedAt !== null);
   const seconds = $derived(startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)));
-  const timeKey = $derived(`pawtrail:${level}`);
+  const timeKey = $derived(`pawtrail:${puzzleLevel}:${puzzle.difficulty}`);
   const best = $derived(bestTimes[timeKey]);
   const reach = $derived(new Set(selected === null ? [] : along(size, selected, puzzle.arrows[selected])));
 
@@ -70,9 +80,17 @@
     return { number, tint, clash };
   });
 
-  function newPuzzle(l: Level = level) {
+  async function newPuzzle(l: Level = level, d: Difficulty = difficulty) {
+    if (!allowed(l, d)) d = 'medium';
     level = l;
-    puzzle = generate(l);
+    difficulty = d;
+    const mine = ++request;
+    loading = true;
+    const fresh = await nextPuzzle({ game: 'pawtrail', level: l, difficulty: d });
+    if (mine !== request) return; // a newer request replaced this one
+    loading = false;
+    puzzleLevel = l;
+    puzzle = fresh;
     next = new Array(puzzle.size * puzzle.size).fill(-1);
     history = [];
     selected = null;
@@ -161,7 +179,7 @@
   }
 
   function hint() {
-    if (solved) return;
+    if (solved || loading) return;
     hintsUsed++;
     const right = (i: number) => puzzle.trail[puzzle.trail.indexOf(i) + 1] ?? -1;
     const wrong = next.findIndex((j, i) => j !== -1 && j !== right(i));
@@ -223,10 +241,22 @@
 
 <div class="game">
   <div class="bar">
-    <div class="group" role="group" aria-label="Board size">
-      {#each Object.entries(LEVELS) as [id, l] (id)}
-        <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
-      {/each}
+    <div class="pickers">
+      <div class="group" role="group" aria-label="Board size">
+        {#each Object.entries(LEVELS) as [id, l] (id)}
+          <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
+        {/each}
+      </div>
+      <div class="group" role="group" aria-label="Difficulty">
+        {#each Object.entries(DIFFICULTIES) as [id, label] (id)}
+          <button
+            class={{ on: id === difficulty }}
+            disabled={!allowed(level, id as Difficulty)}
+            title={allowed(level, id as Difficulty) ? undefined : 'This size is too small to be hard'}
+            onclick={() => newPuzzle(level, id as Difficulty)}>{label}</button
+          >
+        {/each}
+      </div>
     </div>
     <div class="stats">
       <span title="Links made">🐾 {next.filter((j) => j >= 0).length}/{n - 1}</span>
@@ -235,18 +265,21 @@
     </div>
     <div class="group">
       <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
-      <button onclick={hint} disabled={solved}>💡 Hint</button>
+      <button onclick={hint} disabled={solved || loading}>💡 Hint</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
   <p class="hint">
-    {#if solved}
+    {#if loading}
+      Making a puzzle…
+    {:else if solved}
       <b>Solved!</b> The cat found the fish in {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count puzzles solved without hints).{/if}
     {:else if message}
       💡 {message}
     {:else}
+      {#if puzzle.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>{/if}
       Lead the cat (square 1) to the fish through every square once. From each square, step to any square its arrow
       points at, near or far. Tap a square, then the square to go to (or drag between them). Tap a square twice to
       unlink it.
@@ -255,7 +288,7 @@
 
   <div class="scroll">
     <div
-      class={['board', { solved }]}
+      class={['board', { solved, loading }]}
       style:--n={size}
       role="grid"
       aria-label="Paw Trail board"
@@ -310,6 +343,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    overflow-y: auto;
     padding: 0.75rem 1rem;
     box-sizing: border-box;
     gap: 0.5rem;
@@ -344,11 +378,20 @@
     font-size: 0.9rem;
   }
   .scroll {
-    flex: 1;
-    min-height: 0;
+    /* Takes the board's full size; on short screens the page scrolls instead of cropping it. */
+    flex: 1 0 auto;
     display: grid;
     place-items: center;
-    overflow: auto;
+    padding-bottom: 0.5rem;
+  }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+  }
+  .board.loading {
+    opacity: 0.4;
+    pointer-events: none;
   }
   .board {
     position: relative;

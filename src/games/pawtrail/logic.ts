@@ -24,7 +24,10 @@ export interface Puzzle {
   given: number[];
   /** The squares in trail order. */
   trail: number[];
+  difficulty: Difficulty;
 }
+
+import { logicSolve } from './grade';
 
 type Rng = () => number;
 
@@ -122,8 +125,26 @@ export function countTrails(size: number, arrows: number[], given: number[], lim
   return found;
 }
 
-export function generate(level: Level, rng: Rng = Math.random): Puzzle {
-  const { size } = LEVELS[level];
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const TIER: Record<Difficulty, number> = { easy: 1, medium: 2, hard: 3 };
+const BY_TIER: Difficulty[] = ['easy', 'medium', 'hard'];
+
+/** How hard a puzzle is: the tier of reasoning it needs, or null if logic can't finish it. */
+export function gradePawTrail(size: number, arrows: number[], given: number[]): Difficulty | null {
+  const r = logicSolve(size, arrows, given, 3);
+  return r.solved ? BY_TIER[r.tier - 1] : null;
+}
+
+function shuffle<T>(xs: T[], rng: Rng): T[] {
+  for (let k = xs.length - 1; k > 0; k--) {
+    const j = Math.floor(rng() * (k + 1));
+    [xs[k], xs[j]] = [xs[j], xs[k]];
+  }
+  return xs;
+}
+
+function attempt(size: number, tier: number, rng: Rng): Omit<Puzzle, 'difficulty'> {
   const n = size * size;
   let trail: number[] | null = null;
   while (!trail) trail = randomTrail(size, rng);
@@ -132,21 +153,38 @@ export function generate(level: Level, rng: Rng = Math.random): Puzzle {
   const given = new Array(n).fill(0);
   given[trail[0]] = 1;
   given[trail[n - 1]] = n;
-  // Reveal numbers until there's one answer, then drop any that aren't needed.
-  const order = [...Array(n - 2).keys()].map((k) => k + 1);
-  for (let k = order.length - 1; k > 0; k--) {
-    const j = Math.floor(rng() * (k + 1));
-    [order[k], order[j]] = [order[j], order[k]];
+  const place = new Array(n);
+  trail.forEach((i, k) => (place[i] = k));
+  // Show numbers where the reasoning got stuck until it solves at this tier...
+  for (;;) {
+    const r = logicSolve(size, arrows, given, tier);
+    if (r.solved) break;
+    const open = trail.filter((i) => !given[i] && (r.links.next[i] === -1 || r.links.prev[i] === -1));
+    const pick = open.length ? open : trail.filter((i) => !given[i]);
+    const i = pick[Math.floor(rng() * pick.length)];
+    given[i] = place[i] + 1;
   }
-  for (const k of order) {
-    if (countTrails(size, arrows, given) === 1) break;
-    given[trail[k]] = k + 1;
-  }
-  for (const k of order) {
-    const i = trail[k];
-    if (!given[i]) continue;
+  // ...then hide any it can do without.
+  for (const i of shuffle(trail.slice(1, -1).filter((i) => given[i]), rng)) {
     given[i] = 0;
-    if (countTrails(size, arrows, given) !== 1) given[i] = k + 1;
+    if (!logicSolve(size, arrows, given, tier).solved) given[i] = place[i] + 1;
   }
   return { size, arrows, given, trail };
+}
+
+const ATTEMPTS = 60;
+
+export function generate(level: Level, difficulty: Difficulty = 'medium', rng: Rng = Math.random): Puzzle {
+  const { size } = LEVELS[level];
+  let fallback: Puzzle | null = null;
+  for (let a = 0; a < ATTEMPTS; a++) {
+    const p = attempt(size, TIER[difficulty], rng);
+    const grade = gradePawTrail(size, p.arrows, p.given)!;
+    if (grade === difficulty) return { ...p, difficulty };
+    // Keep the closest miss.
+    if (!fallback || Math.abs(TIER[grade] - TIER[difficulty]) < Math.abs(TIER[fallback.difficulty] - TIER[difficulty])) {
+      fallback = { ...p, difficulty: grade };
+    }
+  }
+  return fallback!;
 }

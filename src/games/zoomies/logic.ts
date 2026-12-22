@@ -19,12 +19,28 @@ export interface Arrow {
   dir: Dir;
 }
 
-export type Level = 'small' | 'medium' | 'large';
+export type Level = 'small' | 'medium' | 'large' | 'huge' | 'giant';
 
-export const LEVELS: Record<Level, { label: string; size: number; maxLength: number }> = {
-  small: { label: '6×6', size: 6, maxLength: 4 },
-  medium: { label: '8×8', size: 8, maxLength: 5 },
-  large: { label: '11×11', size: 11, maxLength: 6 },
+/**
+ * Board sizes. `easy` and `hard` are the most and fewest clearing rounds
+ * (see `rounds`) a board of that grade may take; anything between is medium.
+ */
+export const LEVELS: Record<Level, { label: string; size: number; maxLength: number; easy: number; hard: number }> = {
+  small: { label: '6×6', size: 6, maxLength: 4, easy: 2, hard: 5 },
+  medium: { label: '8×8', size: 8, maxLength: 5, easy: 3, hard: 6 },
+  large: { label: '11×11', size: 11, maxLength: 6, easy: 3, hard: 7 },
+  huge: { label: '14×14', size: 14, maxLength: 7, easy: 4, hard: 9 },
+  giant: { label: '18×18', size: 18, maxLength: 8, easy: 4, hard: 11 },
+};
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export const DIFFICULTIES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+
+/** How boards of each grade are steered while they're made (see `attempt`). */
+const STEER: Record<Difficulty, { bias: number; choices: number }> = {
+  easy: { bias: -1, choices: 6 },
+  medium: { bias: 1, choices: 2 },
+  hard: { bias: 1, choices: 16 },
 };
 
 export const HEARTS = 3;
@@ -51,21 +67,76 @@ function step(size: number, cell: number, dir: Dir): number | null {
 /** Fewest squares (as a share of the board) a board may leave empty; sparser boards are made again. */
 export const MIN_COVERAGE = 0.7;
 
-export function generate(level: Level, rng: Rng = Math.random): Arrow[] {
-  const n = LEVELS[level].size ** 2;
-  for (let tries = 1; ; tries++) {
-    const arrows = attempt(level, rng);
-    const filled = arrows.reduce((sum, a) => sum + a.cells.length, 0);
-    if (filled >= n * MIN_COVERAGE || tries >= 20) return arrows;
+/**
+ * How many rounds it takes to clear a board if every free arrow goes at
+ * once each round: the length of the longest chain of arrows waiting on
+ * each other.
+ */
+export function rounds(size: number, arrows: Arrow[]): number {
+  let left = arrows, count = 0;
+  while (left.length) {
+    const free = new Set(freeArrows(size, left));
+    left = left.filter((a) => !free.has(a));
+    count++;
   }
+  return count;
 }
 
-function attempt(level: Level, rng: Rng): Arrow[] {
+export function gradeZoomies(level: Level, arrows: Arrow[]): Difficulty {
+  const { size, easy, hard } = LEVELS[level];
+  const r = rounds(size, arrows);
+  return r <= easy ? 'easy' : r >= hard ? 'hard' : 'medium';
+}
+
+export interface Board {
+  arrows: Arrow[];
+  difficulty: Difficulty;
+}
+
+const ORDER: Difficulty[] = ['easy', 'medium', 'hard'];
+
+export function generate(level: Level, difficulty: Difficulty = 'medium', rng: Rng = Math.random): Board {
+  const n = LEVELS[level].size ** 2;
+  const { bias, choices } = STEER[difficulty];
+  let best: Board | null = null;
+  for (let tries = 1; tries <= 40; tries++) {
+    const arrows = attempt(level, rng, bias, choices);
+    const filled = arrows.reduce((sum, a) => sum + a.cells.length, 0);
+    if (filled < n * MIN_COVERAGE && tries < 40) continue;
+    const board = { arrows, difficulty: gradeZoomies(level, arrows) };
+    if (board.difficulty === difficulty) return board;
+    const off = (b: Board) => Math.abs(ORDER.indexOf(b.difficulty) - ORDER.indexOf(difficulty));
+    if (!best || off(board) < off(best)) best = board;
+  }
+  return best!;
+}
+
+/**
+ * Places arrows one at a time. With `choices` above 1 it finds that many
+ * spots for each arrow and keeps the one whose chain of arrows it holds up
+ * (it blocks one, which blocks another...) is longest (`bias` 1) or
+ * shortest (`bias` -1).
+ */
+function attempt(level: Level, rng: Rng, bias: number, choices: number): Arrow[] {
   const { size, maxLength } = LEVELS[level];
   const n = size * size;
   const owner = new Int32Array(n).fill(-1);
   const arrows: Arrow[] = [];
-  for (let attempt = 0; attempt < n * 60 && arrows.length < n; attempt++) {
+  /** Arrows whose path ahead crosses each cell. */
+  const crossing: number[][] = Array.from({ length: n }, () => []);
+  /** Longest chain of arrows each arrow holds up, itself included. */
+  const chain: number[] = [];
+  let pending: { cells: number[]; dir: Dir; ahead: number[]; score: number }[] = [];
+  const place = () => {
+    const best = pending.reduce((a, b) => (b.score * bias > a.score * bias ? b : a));
+    pending = [];
+    const id = arrows.length;
+    for (const i of best.cells) owner[i] = id;
+    for (const i of best.ahead) crossing[i].push(id);
+    chain.push(best.score);
+    arrows.push({ id, cells: best.cells.reverse(), dir: best.dir });
+  };
+  for (let attempt = 0; attempt < n * 60 * choices && arrows.length < n; attempt++) {
     const head = Math.floor(rng() * n);
     if (owner[head] !== -1) continue;
     const dir = Math.floor(rng() * 4) as Dir;
@@ -85,10 +156,12 @@ function attempt(level: Level, rng: Rng): Arrow[] {
       if (!options.length) break;
       cells.push(options[Math.floor(rng() * options.length)]);
     }
-    const id = arrows.length;
-    for (const i of cells) owner[i] = id;
-    arrows.push({ id, cells: cells.reverse(), dir });
+    let held = 0;
+    for (const i of cells) for (const a of crossing[i]) held = Math.max(held, chain[a]);
+    pending.push({ cells, dir, ahead, score: held + 1 });
+    if (pending.length >= choices) place();
   }
+  if (pending.length) place();
   return arrows;
 }
 

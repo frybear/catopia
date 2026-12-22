@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { LEVELS, counts, generate, slotsFor, type Level, type Puzzle } from './logic';
+  import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import { DIFFICULTIES, LEVELS, counts, generate, slotsFor, type Difficulty, type Level, type Puzzle } from './logic';
+
+  /** Every size can be every difficulty. */
+  const allowed = (_l: Level, _d: Difficulty) => true;
 
   let {
     bestTimes,
@@ -11,8 +15,14 @@
     onWin: (key: string, seconds: number) => void;
   } = $props();
 
+  /** The settings picked; the puzzle on show keeps its own until a new one arrives. */
   let level = $state<Level>('small');
-  const first = generate('small');
+  let difficulty = $state<Difficulty>('easy');
+  const first = generate('small', 'easy');
+  prefetch({ game: 'pointers', level: 'small', difficulty: 'easy' });
+  let puzzleLevel = $state<Level>('small');
+  let loading = $state(false);
+  let request = 0;
   let puzzle = $state<Puzzle>(first);
   /** The player's arrows per ring square (DIRS index), or -1. */
   let arrows = $state<number[]>([...first.given]);
@@ -35,7 +45,7 @@
   const current = $derived(counts(size, arrows));
   const solved = $derived(solvedAt !== null);
   const seconds = $derived(startedAt === null ? 0 : Math.max(0, Math.floor(((solvedAt ?? now) - startedAt) / 1000)));
-  const timeKey = $derived(`pointers:${level}`);
+  const timeKey = $derived(`pointers:${puzzleLevel}:${puzzle.difficulty}`);
   const best = $derived(bestTimes[timeKey]);
   const placed = $derived(arrows.filter((d) => d >= 0).length);
   /** Grid squares the focused arrow points at. */
@@ -45,9 +55,17 @@
     return new Set(s.hits[s.options.indexOf(arrows[focus])]);
   });
 
-  function newPuzzle(l: Level = level) {
+  async function newPuzzle(l: Level = level, d: Difficulty = difficulty) {
+    if (!allowed(l, d)) d = 'medium';
     level = l;
-    puzzle = generate(l);
+    difficulty = d;
+    const mine = ++request;
+    loading = true;
+    const fresh = await nextPuzzle({ game: 'pointers', level: l, difficulty: d });
+    if (mine !== request) return; // a newer request replaced this one
+    loading = false;
+    puzzleLevel = l;
+    puzzle = fresh;
     arrows = [...puzzle.given];
     history = [];
     startedAt = null;
@@ -87,7 +105,7 @@
   }
 
   function hint() {
-    if (solved) return;
+    if (solved || loading) return;
     hintsUsed++;
     const wrong = arrows.findIndex((d, k) => d >= 0 && d !== puzzle.solution[k]);
     const k = wrong >= 0 ? wrong : arrows.findIndex((d) => d < 0);
@@ -112,10 +130,22 @@
 
 <div class="game">
   <div class="bar">
-    <div class="group" role="group" aria-label="Board size">
-      {#each Object.entries(LEVELS) as [id, l] (id)}
-        <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
-      {/each}
+    <div class="pickers">
+      <div class="group" role="group" aria-label="Board size">
+        {#each Object.entries(LEVELS) as [id, l] (id)}
+          <button class={{ on: id === level }} onclick={() => newPuzzle(id as Level)}>{l.label}</button>
+        {/each}
+      </div>
+      <div class="group" role="group" aria-label="Difficulty">
+        {#each Object.entries(DIFFICULTIES) as [id, label] (id)}
+          <button
+            class={{ on: id === difficulty }}
+            disabled={!allowed(level, id as Difficulty)}
+            title={allowed(level, id as Difficulty) ? undefined : 'This size is too small to be hard'}
+            onclick={() => newPuzzle(level, id as Difficulty)}>{label}</button
+          >
+        {/each}
+      </div>
     </div>
     <div class="stats">
       <span title="Arrows placed">➚ {placed}/{slots.length}</span>
@@ -124,25 +154,28 @@
     </div>
     <div class="group">
       <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
-      <button onclick={hint} disabled={solved}>💡 Hint</button>
+      <button onclick={hint} disabled={solved || loading}>💡 Hint</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
   <p class="hint">
-    {#if solved}
+    {#if loading}
+      Making a puzzle…
+    {:else if solved}
       <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count puzzles solved without hints).{/if}
     {:else if message}
       💡 {message}
     {:else}
+      {#if puzzle.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>{/if}
       Put an arrow in every square around the edge, pointing into the grid (straight or diagonally). Each number says
       how many arrows point at it, from any distance. Tap a square to turn its arrow (right-click turns it back).
     {/if}
   </p>
 
   <div class="scroll">
-    <div class={['board', { solved }]} style:--n={size + 2} role="grid" aria-label="Pointers board">
+    <div class={['board', { solved, loading }]} style:--n={size + 2} role="grid" aria-label="Pointers board">
       {#each layout as cell, p (p)}
         {#if cell.kind === 'num'}
           {@render number(cell.i)}
@@ -197,6 +230,7 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+    overflow-y: auto;
     padding: 0.75rem 1rem;
     box-sizing: border-box;
     gap: 0.5rem;
@@ -231,11 +265,20 @@
     font-size: 0.9rem;
   }
   .scroll {
-    flex: 1;
-    min-height: 0;
+    /* Takes the board's full size; on short screens the page scrolls instead of cropping it. */
+    flex: 1 0 auto;
     display: grid;
     place-items: center;
-    overflow: auto;
+    padding-bottom: 0.5rem;
+  }
+  .pickers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+  }
+  .board.loading {
+    opacity: 0.4;
+    pointer-events: none;
   }
   .board {
     display: grid;
