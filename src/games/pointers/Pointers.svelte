@@ -36,6 +36,16 @@
   let hint = $state<PointersHint | null>(null);
   /** Per ring square, a bit mask over its options that hints haven't ruled out. */
   let known = $state<number[]>(slotsFor(first.size).map((s) => (1 << s.options.length) - 1));
+  /** The number square being pressed, to show the arrows pointing at it. */
+  let held = $state<number | null>(null);
+  /** Ring squares whose arrow points at the held number. */
+  const pointingAtHeld = $derived.by(() => {
+    if (held === null) return new Set<number>();
+    const i = held;
+    return new Set(
+      arrows.flatMap((d, k) => (d >= 0 && slots[k].hits[slots[k].options.indexOf(d)].includes(i) ? [k] : [])),
+    );
+  });
   /** The ring square last touched, to show where its arrow points. */
   let focus = $state<number | null>(null);
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
@@ -205,7 +215,7 @@
     {:else}
       {#if puzzle.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>{/if}
       Put an arrow in every square around the edge, pointing into the grid (straight or diagonally). Each number says
-      how many arrows point at it, from any distance. Tap a square to turn its arrow (right-click turns it back).
+      how many arrows point at it, from any distance. Tap a square to turn its arrow (right-click turns it back). Press and hold a number to see the arrows pointing at it.
     {/if}
   </p>
   {/if}
@@ -234,8 +244,18 @@
                 over: current[i] > puzzle.numbers[i],
                 lit: lit.has(i),
                 'hint-focus': hintFocus.has(i),
+                held: held === i,
               },
             ]}
+            onpointerdown={(e) => {
+              if (e.button === 0) held = i;
+            }}
+            onpointerup={() => (held = null)}
+            onpointerleave={() => (held = null)}
+            onpointercancel={() => (held = null)}
+            oncontextmenu={(e) => e.preventDefault()}
+            title="Press and hold to see the arrows pointing here"
+            tabindex="-1"
             role="gridcell"
             aria-label={`${puzzle.numbers[i]}, ${current[i]} pointing`}
           >
@@ -245,7 +265,15 @@
 
 {#snippet slot(k: number)}
           <button
-            class={['slot', { given: puzzle.given[k] >= 0, focus: focus === k, 'hint-target': hintTargets.has(k) }]}
+            class={[
+              'slot',
+              {
+                given: puzzle.given[k] >= 0,
+                focus: focus === k,
+                'hint-target': hintTargets.has(k),
+                'points-here': pointingAtHeld.has(k),
+              },
+            ]}
             aria-label={arrows[k] < 0 ? 'empty edge square' : 'arrow'}
             onclick={() => cycle(k)}
             oncontextmenu={(e) => {
@@ -347,6 +375,8 @@
     font-weight: 800;
     font-size: calc(min(100vw, 30rem) / var(--n) * 0.42);
     transition: background 0.15s;
+    cursor: pointer;
+    -webkit-touch-callout: none;
   }
   .num.lit {
     background: #dbe8ff;
@@ -382,6 +412,18 @@
     border-color: var(--ink);
     background: #eee5d3;
     cursor: default;
+  }
+  .num.held {
+    outline: 3px solid #f08a24;
+    outline-offset: 1px;
+  }
+  .slot.points-here {
+    background: #ffd9a8;
+    border-color: #f08a24;
+    border-style: solid;
+  }
+  .slot.points-here svg {
+    fill: #b45a00;
   }
   .slot.hint-target {
     border: 3px solid #f08a24;

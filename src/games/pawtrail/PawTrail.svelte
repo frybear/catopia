@@ -269,6 +269,12 @@
   );
   /** The link a hint is about, drawn dashed. */
   const hintLink = $derived(hint && !solved ? curve(hint.link[0], hint.link[1]) : null);
+  /** A trial hint's chain of supposed and forced links, numbered in order. */
+  const hintChain = $derived(
+    hint?.chain && !solved
+      ? hint.chain.map(([a, b], k) => ({ key: `${a}>${b}`, step: k + 1, ...curve(a, b) }))
+      : [],
+  );
 </script>
 
 <div class="game">
@@ -348,6 +354,7 @@
               reach: reach.has(i),
               'hint-focus': hintFocus.has(i),
               'hint-end': hintEnds.has(i),
+              stranded: hint?.stranded === i,
               clash: runs.clash.has(i),
               given: !!puzzle.given[i],
             },
@@ -387,6 +394,14 @@
             </g>
           {/each}
         {/if}
+        {#each hintChain as l (l.key)}
+          <g class="chain">
+            <path d={l.d} />
+            <polygon points={l.head} />
+            <circle cx={l.mid[0]} cy={l.mid[1]} r="0.13" />
+            <text x={l.mid[0]} y={l.mid[1]}>{l.step}</text>
+          </g>
+        {/each}
         {#if hintLink && hint}
           <g class={['hinted', hint.kind]}>
             <path d={hintLink.d} />
@@ -490,6 +505,31 @@
   }
   .sq.hint-end {
     box-shadow: inset 0 0 0 3px #7a52d6;
+  }
+  .links g.chain {
+    opacity: 1;
+  }
+  .links g.chain path {
+    fill: none;
+    stroke: #7a52d6;
+    stroke-width: 0.045;
+    stroke-dasharray: 0.02 0.07;
+    stroke-linecap: round;
+  }
+  .links g.chain polygon,
+  .links g.chain circle {
+    fill: #7a52d6;
+  }
+  .links g.chain text {
+    fill: white;
+    font-size: 0.17px;
+    font-weight: 800;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .sq.stranded {
+    box-shadow: inset 0 0 0 3px #d8443c;
+    background-image: linear-gradient(rgb(216 68 60 / 0.15), rgb(216 68 60 / 0.15));
   }
   .links g.banned {
     opacity: 0.55;

@@ -16,6 +16,10 @@ export interface PawHint {
   link: [number, number];
   /** Other squares the reasoning uses. */
   focus: number[];
+  /** For trials: the supposed link, then the links it forces, in order. */
+  chain?: [number, number][];
+  /** For trials: the square left with nowhere to go (or nothing leading in). */
+  stranded?: number;
 }
 
 /** How many forced links a short trial follows (as in grading). */
@@ -157,12 +161,22 @@ export function pawHint(p: Puzzle, next: number[], banned: Set<string>): PawHint
       if (links.next[i] !== -1 || i === ctx.end) continue;
       const ok = ctx.succ[i].filter((j) => ctx.allowed(links, runs, i, j));
       for (const j of ok) {
+        // Make the supposed link, then the forced ones, noting each, until something breaks.
         const t = ctx.copy(links);
         ctx.link(t, i, j);
-        if (ctx.run(t, depth)) continue;
+        const chain: [number, number][] = [[i, j]];
+        let broken = false;
+        for (let k = 0; k <= depth && !ctx.done(t); k++) {
+          const f = ctx.forced(t);
+          if (f === 'broken') broken = true;
+          if (!Array.isArray(f) || k === depth) break;
+          ctx.link(t, f[0], f[1]);
+          chain.push(f);
+        }
+        if (!broken) continue;
         const broke = ctx.brokenAt(t);
         if (!broke) continue;
-        const made = t.next.filter((x) => x !== -1).length - links.next.filter((x) => x !== -1).length - 1;
+        const made = chain.length - 1;
         const rest = ok.filter((x) => x !== j);
         // Shorter chains are easier to check; a trial that settles a link is worth a little more.
         const cost = made - (rest.length === 1 ? 0.5 : 0);
@@ -175,14 +189,18 @@ export function pawHint(p: Puzzle, next: number[], banned: Set<string>): PawHint
               : `the ${GLYPHS[arrows[broke.i]]} in row ${Math.floor(broke.i / size) + 1}, column ${(broke.i % size) + 1}`;
         const what = broke.side === 'out' ? `${where} would have nowhere left to go` : `nothing would be left to lead into ${where}`;
         const then =
-          made === 0 ? 'Then' : made === 1 ? 'Then one more link is forced, and after it' : `Then ${made} more links are forced, and after them`;
-        const lead = `Suppose ${name(i, runs)} went to ${name(j, runs)}. ${then} ${what}. So it can't go there.`;
+          made === 0
+            ? 'Then'
+            : made === 1
+              ? 'Then one more link is forced (dotted link 2), and after it'
+              : `Then ${made} more links are forced (dotted links 2–${made + 1}), and after them`;
+        const lead = `Suppose ${name(i, runs)} went to ${name(j, runs)} (dotted link 1). ${then} ${what}. So it can't go there.`;
         pick = {
           cost,
           hint:
             rest.length === 1
-              ? { kind: 'place', link: [i, rest[0]], focus: [j, broke.i], text: `${lead} That leaves ${name(rest[0], runs)} as the only place it can go.` }
-              : { kind: 'ruleout', link: [i, j], focus: [broke.i], text: lead },
+              ? { kind: 'place', link: [i, rest[0]], focus: [], chain, stranded: broke.i, text: `${lead} That leaves ${name(rest[0], runs)} as the only place it can go.` }
+              : { kind: 'ruleout', link: [i, j], focus: [], chain, stranded: broke.i, text: lead },
         };
       }
     }
