@@ -16,6 +16,7 @@
     type Board,
     type Difficulty,
     type Level,
+    zoomiesHint,
   } from './logic';
 
   let {
@@ -28,6 +29,8 @@
   } = $props();
 
   const COLORS = ['#f07a8c', '#f5a142', '#d9b52f', '#6cc070', '#3fb0ac', '#5b8def', '#9a7be0', '#e07ac0'];
+  const COLOR_NAMES = ['pink', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'magenta'];
+  const DIR_WORDS = ['up', 'right', 'down', 'left'];
 
   /** The settings picked; the board on show keeps its own until a new one arrives. */
   let level = $state<Level>('small');
@@ -46,6 +49,9 @@
   let now = $state(performance.now());
   let hintsUsed = $state(0);
   let hinted = $state<number | null>(null);
+  /** What the hint says, and the clear path it points out. */
+  let hintText = $state('');
+  let hintPath = $state<string | null>(null);
   /** Arrows that just got bumped into, to flash. */
   let hit = $state<number | null>(null);
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
@@ -72,6 +78,8 @@
     solvedAt = null;
     hintsUsed = 0;
     hinted = null;
+    hintText = '';
+    hintPath = null;
     hit = null;
     lastWin = null;
     anims = {};
@@ -183,7 +191,9 @@
     if (id === -1 || anims[id]) return;
     const arrow = present.find((a) => a.id === id)!;
     if (startedAt === null) startedAt = now = performance.now();
-    if (hinted === id) hinted = null;
+    hinted = null;
+    hintText = '';
+    hintPath = null;
     const block = blocker(size, arrow, owner);
     if (block) {
       hearts--;
@@ -203,12 +213,29 @@
     }
   }
 
+  /** "the blue arrow pointing up (head in row 3, column 5)" */
+  function describe(a: Arrow): string {
+    const head = a.cells[a.cells.length - 1];
+    return `the ${COLOR_NAMES[a.id % COLORS.length]} arrow pointing ${DIR_WORDS[a.dir]} (head in row ${Math.floor(head / size) + 1}, column ${(head % size) + 1})`;
+  }
+
   function hint() {
     if (solved || lost || loading) return;
-    const free = freeArrows(size, present);
-    if (!free.length) return;
-    hinted = free[Math.floor(Math.random() * free.length)].id;
+    const h = zoomiesHint(size, present);
+    if (!h) return;
     hintsUsed++;
+    hinted = h.arrow.id;
+    const head = h.arrow.cells[h.arrow.cells.length - 1];
+    const ahead = ray(size, head, h.arrow.dir);
+    const [hx, hy] = center(head);
+    const end = ahead.length ? center(ahead[ahead.length - 1]) : [hx, hy];
+    hintPath = `M${hx} ${hy} L${end[0] + DC[h.arrow.dir] * 0.5} ${end[1] + DR[h.arrow.dir] * 0.5}`;
+    const others = h.freeCount - 1;
+    const now = others === 0 ? 'It’s the only arrow that can go right now.' : `${others === 1 ? 'One other arrow' : `${others} other arrows`} can go right now too.`;
+    const opens = h.frees.length
+      ? ` Sending it first also clears the way for ${h.frees.length === 1 ? describe(h.frees[0]) : `${h.frees.length} more arrows`}.`
+      : '';
+    hintText = `Nothing sits in front of ${describe(h.arrow)} all the way to the edge (the dashed line), so it can zoom off. ${now}${opens}`;
   }
 
   /** Arrows to draw: the ones on the board, plus any still flying off. */
@@ -259,6 +286,8 @@
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count boards cleared without hints).{/if}
     {:else if lost}
       <b>Out of hearts!</b> Restart this board or try a new one.
+    {:else if hintText}
+      💡 {hintText}
     {:else}
       {#if board.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[board.difficulty]}.</i>{/if}
       Tap an arrow to send it zooming off the way it points. If another arrow is in the way, it bumps and you lose a
@@ -277,6 +306,9 @@
       {#each { length: size * size }, i (i)}
         <circle cx={(i % size) + 0.5} cy={Math.floor(i / size) + 0.5} r="0.06" class="dot" />
       {/each}
+      {#if hintPath && !solved && !lost}
+        <path class="hint-path" d={hintPath} />
+      {/if}
       {#each drawn as { a, line, head } (a.id)}
         <g
           class={['arrow', { hit: hit === a.id, hinted: hinted === a.id }]}
@@ -387,6 +419,14 @@
   }
   .arrow.hit {
     --color: #d8443c !important;
+  }
+  .hint-path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 0.08;
+    stroke-dasharray: 0.15 0.15;
+    stroke-linecap: round;
+    opacity: 0.6;
   }
   .arrow.hinted {
     animation: pulse 0.8s ease-in-out infinite;

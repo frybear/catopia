@@ -15,6 +15,16 @@ export interface Links {
   prev: number[];
 }
 
+/** Why a link can't be made. Numbers are trail numbers. */
+export type Reason =
+  | { code: 'out-taken' | 'in-taken' | 'start' | 'end' | 'banned' | 'loop' }
+  | { code: 'numbers'; a: number; b: number }
+  | { code: 'past-end'; len: number; a: number }
+  | { code: 'before-start'; len: number; b: number }
+  | { code: 'clash'; len: number; from: number; x: number };
+
+export type Runs = ReturnType<typeof runsOf>;
+
 /** Per square: the run it's in and where, plus that run's numbering if it has a shown number. */
 function runsOf(n: number, links: Links, given: number[]) {
   const head = new Array(n).fill(-1), index = new Array(n).fill(0), length = new Array(n).fill(0);
@@ -47,24 +57,39 @@ export function makeContext(size: number, arrows: number[], given: number[], ban
   const start = given.indexOf(1);
   const end = arrows.indexOf(-1);
 
-  /** Whether i → j could still be a link. */
-  const allowed = (links: Links, runs: ReturnType<typeof runsOf>, i: number, j: number): boolean => {
-    if (links.next[i] !== -1 || links.prev[j] !== -1 || j === start || i === end) return false;
-    if (banned.has(`${i}>${j}`)) return false;
-    if (runs.head[i] === runs.head[j]) return false; // a loop
+  /** Why i → j can't be a link, or null if it still could be. */
+  const why = (links: Links, runs: Runs, i: number, j: number): Reason | null => {
+    if (links.next[i] !== -1) return { code: 'out-taken' };
+    if (links.prev[j] !== -1) return { code: 'in-taken' };
+    if (j === start) return { code: 'start' };
+    if (i === end) return { code: 'end' };
+    if (banned.has(`${i}>${j}`)) return { code: 'banned' };
+    if (runs.head[i] === runs.head[j]) return { code: 'loop' };
     const a = runs.number(i), b = runs.number(j);
-    if (a && b) return b === a + 1;
+    if (a && b) return b === a + 1 ? null : { code: 'numbers', a, b };
     // The run that has no number yet would take the numbers next to the one that does.
     if (a) {
       const len = runs.length[j];
-      if (a + len > n) return false;
-      for (let x = a + 1; x <= a + len; x++) if (runs.taken.has(x)) return false;
+      if (a + len > n) return { code: 'past-end', len, a };
+      for (let x = a + 1; x <= a + len; x++) if (runs.taken.has(x)) return { code: 'clash', len, from: a + 1, x };
     } else if (b) {
       const len = runs.length[i];
-      if (b - len < 1) return false;
-      for (let x = b - len; x < b; x++) if (runs.taken.has(x)) return false;
+      if (b - len < 1) return { code: 'before-start', len, b };
+      for (let x = b - len; x < b; x++) if (runs.taken.has(x)) return { code: 'clash', len, from: b - len, x };
     }
-    return true;
+    return null;
+  };
+  /** Whether i → j could still be a link. */
+  const allowed = (links: Links, runs: Runs, i: number, j: number): boolean => why(links, runs, i, j) === null;
+
+  /** A square with nowhere left to go, or nothing left leading in, if there is one. */
+  const brokenAt = (links: Links): { i: number; side: 'out' | 'in' } | null => {
+    const runs = runsOf(n, links, given);
+    for (let i = 0; i < n; i++) {
+      if (links.next[i] === -1 && i !== end && !succ[i].some((j) => allowed(links, runs, i, j))) return { i, side: 'out' };
+      if (links.prev[i] === -1 && i !== start && !pred[i].some((q) => allowed(links, runs, q, i))) return { i, side: 'in' };
+    }
+    return null;
   };
 
   /**
@@ -126,7 +151,7 @@ export function makeContext(size: number, arrows: number[], given: number[], ban
     return false;
   };
 
-  return { n, succ, pred, start, end, allowed, forced, link, copy, done, run, trial, runsOf: (l: Links) => runsOf(n, l, given) };
+  return { n, succ, pred, start, end, why, allowed, brokenAt, forced, link, copy, done, run, trial, runsOf: (l: Links) => runsOf(n, l, given) };
 }
 
 /** How many forced links a tier-2 trial follows. */

@@ -13,6 +13,7 @@ import {
   type Arrow,
   type Difficulty,
   type Level,
+  zoomiesHint,
 } from "./logic";
 
 describe("zoomies", () => {
@@ -73,5 +74,18 @@ describe("zoomies", () => {
     const owner = ownerMap(4, arrows);
     expect(blocker(4, arrows[0], owner)).toEqual({ id: 1, distance: 1 });
     expect(blocker(4, arrows[1], owner)).toBeNull();
+  });
+
+  it('hints at a free arrow, preferring one that frees others', () => {
+    // 4x4: arrow 1 (pointing right along row 0) is blocked by arrow 0 at (0,3); arrow 2 is free but frees nothing.
+    const arrows: Arrow[] = [
+      { id: 0, cells: [7, 3], dir: 0 },
+      { id: 1, cells: [0, 1], dir: 1 },
+      { id: 2, cells: [13, 12], dir: 3 },
+    ];
+    const h = zoomiesHint(4, arrows)!;
+    expect(h.arrow.id).toBe(0);
+    expect(h.frees.map((a) => a.id)).toEqual([1]);
+    expect(h.freeCount).toBe(2);
   });
 });

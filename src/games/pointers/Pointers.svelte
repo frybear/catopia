@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import { pointersHint, type PointersHint } from './hints';
   import { DIFFICULTIES, LEVELS, counts, generate, slotsFor, type Difficulty, type Level, type Puzzle } from './logic';
 
   /** Every size can be every difficulty. */
@@ -31,10 +32,12 @@
   let solvedAt = $state<number | null>(null);
   let now = $state(performance.now());
   let hintsUsed = $state(0);
-  let message = $state('');
+  /** The hint on show, if any. */
+  let hint = $state<PointersHint | null>(null);
+  /** Per ring square, a bit mask over its options that hints haven't ruled out. */
+  let known = $state<number[]>(slotsFor(first.size).map((s) => (1 << s.options.length) - 1));
   /** The ring square last touched, to show where its arrow points. */
   let focus = $state<number | null>(null);
-  let flash = $state<number | null>(null);
   let lastWin = $state<{ seconds: number; best: boolean } | null>(null);
 
   const ticker = setInterval(() => (now = performance.now()), 250);
@@ -71,7 +74,8 @@
     startedAt = null;
     solvedAt = null;
     hintsUsed = 0;
-    message = '';
+    hint = null;
+    known = slotsFor(fresh.size).map((s) => (1 << s.options.length) - 1);
     focus = null;
     lastWin = null;
   }
@@ -80,7 +84,7 @@
     if (solved || puzzle.given[k] >= 0 || arrows[k] === d) return;
     history = [...history, arrows];
     arrows = arrows.map((x, j) => (j === k ? d : x));
-    message = '';
+    hint = null;
     if (startedAt === null) startedAt = now = performance.now();
     if (arrows.every((x) => x >= 0) && counts(size, arrows).every((n, i) => n === puzzle.numbers[i])) {
       solvedAt = performance.now();
@@ -93,7 +97,8 @@
   /** Tap: next direction (then empty). Right-click or `back`: the previous one. */
   function cycle(k: number, back = false) {
     focus = k;
-    const opts = [-1, ...slots[k].options];
+    // Skip directions hints have ruled out.
+    const opts = [-1, ...slots[k].options.filter((_, o) => known[k] & (1 << o))];
     const at = opts.indexOf(arrows[k]);
     set(k, opts[(at + (back ? opts.length - 1 : 1)) % opts.length]);
   }
@@ -104,17 +109,37 @@
     history = history.slice(0, -1);
   }
 
-  function hint() {
+  function showHint() {
     if (solved || loading) return;
+    const h = pointersHint(puzzle, arrows, known);
+    hint = h;
     hintsUsed++;
-    const wrong = arrows.findIndex((d, k) => d >= 0 && d !== puzzle.solution[k]);
-    const k = wrong >= 0 ? wrong : arrows.findIndex((d) => d < 0);
-    if (k < 0) return;
-    set(k, puzzle.solution[k]);
-    focus = flash = k;
-    message = wrong >= 0 ? 'That arrow was pointing the wrong way, so I turned it.' : 'Here’s one arrow of the answer.';
-    setTimeout(() => flash === k && (flash = null), 900);
+    if (startedAt === null) startedAt = now = performance.now();
+    if (h.removals) {
+      const next = [...known];
+      for (const [k, d] of h.removals) next[k] &= ~(1 << slots[k].options.indexOf(d));
+      known = next;
+    }
   }
+
+  function applyHint() {
+    const h = hint;
+    if (!h) return;
+    const k = h.targets[0];
+    if (h.kind === 'wrong') set(k, -1);
+    else if (h.dir !== undefined) set(k, h.dir);
+    focus = k;
+    hint = null;
+  }
+
+  const HINT_ACTIONS: Record<PointersHint['kind'], string> = {
+    wrong: 'Clear it',
+    place: 'Place it',
+    reveal: 'Place it',
+    ruleout: 'Got it',
+  };
+  const hintFocus = $derived(new Set(hint?.focus ?? []));
+  const hintTargets = $derived(new Set(hint?.targets ?? []));
 
   /** What sits at each board position, ring included: a number square, a ring square, or a corner. */
   const layout = $derived.by(() => {
@@ -154,25 +179,36 @@
     </div>
     <div class="group">
       <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
-      <button onclick={hint} disabled={solved || loading}>💡 Hint</button>
+      <button onclick={showHint} disabled={solved || loading}>💡 Hint</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
+  {#if hint && !solved && !loading}
+    <div class={['hint-box', hint.kind]} role="status">
+      <p>💡 {hint.text}</p>
+      <div class="hint-actions">
+        <button class="primary" onclick={() => (hint?.kind === 'ruleout' ? (hint = null) : applyHint())}
+          >{HINT_ACTIONS[hint.kind]}</button
+        >
+        <button onclick={showHint}>Next hint</button>
+        {#if hint.kind !== 'ruleout'}<button onclick={() => (hint = null)}>Close</button>{/if}
+      </div>
+    </div>
+  {:else}
   <p class="hint">
     {#if loading}
       Making a puzzle…
     {:else if solved}
       <b>Solved!</b> {lastWin?.seconds}s{lastWin?.best ? ', a new best!' : '.'}
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count puzzles solved without hints).{/if}
-    {:else if message}
-      💡 {message}
     {:else}
       {#if puzzle.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[puzzle.difficulty]}.</i>{/if}
       Put an arrow in every square around the edge, pointing into the grid (straight or diagonally). Each number says
       how many arrows point at it, from any distance. Tap a square to turn its arrow (right-click turns it back).
     {/if}
   </p>
+  {/if}
 
   <div class="scroll">
     <div class={['board', { solved, loading }]} style:--n={size + 2} role="grid" aria-label="Pointers board">
@@ -197,6 +233,7 @@
                 met: current[i] === puzzle.numbers[i],
                 over: current[i] > puzzle.numbers[i],
                 lit: lit.has(i),
+                'hint-focus': hintFocus.has(i),
               },
             ]}
             role="gridcell"
@@ -208,7 +245,7 @@
 
 {#snippet slot(k: number)}
           <button
-            class={['slot', { given: puzzle.given[k] >= 0, focus: focus === k, flash: flash === k }]}
+            class={['slot', { given: puzzle.given[k] >= 0, focus: focus === k, 'hint-target': hintTargets.has(k) }]}
             aria-label={arrows[k] < 0 ? 'empty edge square' : 'arrow'}
             onclick={() => cycle(k)}
             oncontextmenu={(e) => {
@@ -221,6 +258,15 @@
               <svg viewBox="-1 -1 2 2" style:transform={`rotate(${arrows[k] * 45}deg)`} aria-hidden="true">
                 <path d="M0 -0.7 L0.42 -0.15 L0.14 -0.15 L0.14 0.7 L-0.14 0.7 L-0.14 -0.15 L-0.42 -0.15 Z" />
               </svg>
+            {:else if known[k] !== (1 << slots[k].options.length) - 1}
+              <!-- Directions still possible after hints ruled some out. -->
+              {#each slots[k].options as d, o (d)}
+                {#if known[k] & (1 << o)}
+                  <svg class="maybe" viewBox="-1 -1 2 2" style:transform={`rotate(${d * 45}deg)`} aria-hidden="true">
+                    <path d="M0 -0.82 L0.24 -0.48 L-0.24 -0.48 Z" />
+                  </svg>
+                {/if}
+              {/each}
             {/if}
           </button>
 {/snippet}
@@ -337,8 +383,45 @@
     background: #eee5d3;
     cursor: default;
   }
-  .slot.flash {
-    background: #ffe08a;
+  .slot.hint-target {
+    border: 3px solid #f08a24;
+  }
+  .slot .maybe {
+    grid-area: 1 / 1;
+    width: 92%;
+    height: 92%;
+    opacity: 0.45;
+  }
+  .num.hint-focus {
+    background: #cfe0ff;
+    box-shadow: 0 0 0 3px #4a82ff;
+  }
+  .hint-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--ink);
+    border-radius: 0.75rem;
+    background: #fff6d6;
+  }
+  .hint-box.wrong {
+    background: #ffe3df;
+  }
+  .hint-box p {
+    flex: 1 1 20rem;
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .hint-actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .hint-actions button {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
   }
   .slot svg {
     width: 78%;

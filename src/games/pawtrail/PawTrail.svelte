@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { nextPuzzle, prefetch } from '../../lib/puzzles';
+  import { pawHint, type PawHint } from './hints';
   import { DIFFICULTIES, LEVELS, along, generate, type Difficulty, type Level, type Puzzle } from './logic';
 
   /** 4×4 boards never need the hardest reasoning. */
@@ -31,6 +32,10 @@
   let history = $state<number[][]>([]);
   let selected = $state<number | null>(null);
   let message = $state('');
+  /** The hint on show, if any. */
+  let hint = $state<PawHint | null>(null);
+  /** Links earlier hints ruled out, as "from>to". */
+  let banned = $state(new Set<string>());
   let startedAt = $state<number | null>(null);
   let solvedAt = $state<number | null>(null);
   let now = $state(performance.now());
@@ -96,6 +101,8 @@
     selected = null;
     active = null;
     message = '';
+    hint = null;
+    banned = new Set();
     startedAt = null;
     solvedAt = null;
     hintsUsed = 0;
@@ -105,6 +112,7 @@
   function commit(updated: number[]) {
     history = [...history, next];
     next = updated;
+    hint = null;
     if (startedAt === null) startedAt = now = performance.now();
     if (puzzle.trail.every((i, k) => k === n - 1 || next[i] === puzzle.trail[k + 1])) {
       solvedAt = performance.now();
@@ -178,24 +186,35 @@
     history = history.slice(0, -1);
   }
 
-  function hint() {
+  function showHint() {
     if (solved || loading) return;
+    const h = pawHint(puzzle, next, banned);
+    hint = h;
     hintsUsed++;
-    const right = (i: number) => puzzle.trail[puzzle.trail.indexOf(i) + 1] ?? -1;
-    const wrong = next.findIndex((j, i) => j !== -1 && j !== right(i));
-    if (wrong >= 0) {
-      unlink(wrong);
-      selected = wrong;
-      message = 'The link from the highlighted square was wrong, so I took it out.';
-      return;
-    }
-    // Extend the trail from the cat as far as it's already right.
-    const k = puzzle.trail.findIndex((i, k) => k < n - 1 && next[i] !== puzzle.trail[k + 1]);
-    const a = puzzle.trail[k], b = puzzle.trail[k + 1];
     selected = null;
-    link(a, b);
-    message = `Square ${k + 1} links to square ${k + 2}.`;
+    message = '';
+    if (startedAt === null) startedAt = now = performance.now();
+    if (h.kind === 'ruleout') banned = new Set([...banned, `${h.link[0]}>${h.link[1]}`]);
   }
+
+  function applyHint() {
+    const h = hint;
+    if (!h) return;
+    const [a, b] = h.link;
+    if (h.kind === 'wrong') unlink(a);
+    else if (h.kind !== 'ruleout') link(a, b);
+    hint = null;
+  }
+
+  const HINT_ACTIONS: Record<PawHint['kind'], string> = {
+    wrong: 'Remove it',
+    place: 'Link them',
+    reveal: 'Link them',
+    ruleout: 'Got it',
+  };
+  const hintFocus = $derived(new Set(hint?.focus ?? []));
+  const hintEnds = $derived(new Set(hint?.link ?? []));
+
 
   /** The square being worked on (selected, or the last one linked to). Links in and out of it show strongly. */
   let active = $state<number | null>(null);
@@ -211,9 +230,8 @@
    * direction, more for longer jumps, so they miss the arrows they pass and
    * links along the same line don't sit on top of each other.
    */
-  const links = $derived(
-    next.flatMap((b, a) => {
-      if (b === -1) return [];
+  /** A curve with an arrowhead from square a to square b. */
+  function curve(a: number, b: number) {
       const [x1, y1] = center(a), [x2, y2] = center(b);
       const len = Math.hypot(x2 - x1, y2 - y1);
       const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
@@ -234,9 +252,11 @@
         [ex - tx * 0.16 + ty * 0.1, ey - ty * 0.16 - tx * 0.1],
       ];
       const [lx, ly] = [ex - tx * 0.1, ey - ty * 0.1];
-      return [{ a, d: `M${sx} ${sy} Q${qx} ${qy} ${lx} ${ly}`, head: head.map((p) => p.join(',')).join(' ') }];
-    }),
-  );
+      return { a, d: `M${sx} ${sy} Q${qx} ${qy} ${lx} ${ly}`, head: head.map((p) => p.join(',')).join(' ') };
+  }
+  const links = $derived(next.flatMap((b, a) => (b === -1 ? [] : [curve(a, b)])));
+  /** The link a hint is about, drawn dashed. */
+  const hintLink = $derived(hint && !solved ? curve(hint.link[0], hint.link[1]) : null);
 </script>
 
 <div class="game">
@@ -265,11 +285,21 @@
     </div>
     <div class="group">
       <button onclick={undo} disabled={!history.length || solved}>↶ Undo</button>
-      <button onclick={hint} disabled={solved || loading}>💡 Hint</button>
+      <button onclick={showHint} disabled={solved || loading}>💡 Hint</button>
       <button onclick={() => newPuzzle()}>New puzzle</button>
     </div>
   </div>
 
+  {#if hint && !solved && !loading}
+    <div class={['hint-box', hint.kind]} role="status">
+      <p>💡 {hint.text}</p>
+      <div class="hint-actions">
+        <button class="primary" onclick={applyHint}>{HINT_ACTIONS[hint.kind]}</button>
+        <button onclick={showHint}>Next hint</button>
+        {#if hint.kind !== 'ruleout'}<button onclick={() => (hint = null)}>Close</button>{/if}
+      </div>
+    </div>
+  {:else}
   <p class="hint">
     {#if loading}
       Making a puzzle…
@@ -285,6 +315,7 @@
       unlink it.
     {/if}
   </p>
+  {/if}
 
   <div class="scroll">
     <div
@@ -303,6 +334,8 @@
             {
               sel: selected === i,
               reach: reach.has(i),
+              'hint-focus': hintFocus.has(i),
+              'hint-end': hintEnds.has(i),
               clash: runs.clash.has(i),
               given: !!puzzle.given[i],
             },
@@ -332,6 +365,12 @@
               <polygon points={l.head} />
             </g>
           {/each}
+        {/if}
+        {#if hintLink && hint}
+          <g class={['hinted', hint.kind]}>
+            <path d={hintLink.d} />
+            <polygon points={hintLink.head} />
+          </g>
         {/if}
       </svg>
     </div>
@@ -424,6 +463,57 @@
   }
   .fish {
     font-size: calc(min(100vw, 32rem) / var(--n) * 0.4);
+  }
+  .sq.hint-focus {
+    box-shadow: inset 0 0 0 3px #4a82ff;
+  }
+  .sq.hint-end {
+    box-shadow: inset 0 0 0 3px #7a52d6;
+  }
+  .links g.hinted {
+    opacity: 1;
+  }
+  .links .hinted path {
+    stroke: #7a52d6;
+    stroke-dasharray: 0.12 0.1;
+  }
+  .links .hinted polygon {
+    fill: #7a52d6;
+  }
+  .links .hinted.wrong path,
+  .links .hinted.ruleout path {
+    stroke: #d8443c;
+  }
+  .links .hinted.wrong polygon,
+  .links .hinted.ruleout polygon {
+    fill: #d8443c;
+  }
+  .hint-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid var(--ink);
+    border-radius: 0.75rem;
+    background: #fff6d6;
+  }
+  .hint-box.wrong {
+    background: #ffe3df;
+  }
+  .hint-box p {
+    flex: 1 1 20rem;
+    margin: 0;
+    font-size: 0.95rem;
+  }
+  .hint-actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .hint-actions button {
+    padding: 0.3rem 0.8rem;
+    font-size: 0.9rem;
   }
   .sq.sel {
     box-shadow: inset 0 0 0 3px #f08a24;

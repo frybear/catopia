@@ -187,3 +187,29 @@ export function freeArrows(size: number, arrows: Arrow[]): Arrow[] {
   const owner = ownerMap(size, arrows);
   return arrows.filter((a) => !blocker(size, a, owner));
 }
+
+export interface ZoomiesHint {
+  /** An arrow that can go now. */
+  arrow: Arrow;
+  /** Arrows that can go once it has (and couldn't before). */
+  frees: Arrow[];
+  /** How many arrows can go right now. */
+  freeCount: number;
+}
+
+/**
+ * A free arrow to send, preferring one that opens the way for others: on
+ * boards with long chains, that's the arrow worth finding.
+ */
+export function zoomiesHint(size: number, arrows: Arrow[], rng: Rng = Math.random): ZoomiesHint | null {
+  const free = freeArrows(size, arrows);
+  if (!free.length) return null;
+  const freeIds = new Set(free.map((a) => a.id));
+  const options = free.map((arrow) => {
+    const after = freeArrows(size, arrows.filter((a) => a !== arrow));
+    return { arrow, frees: after.filter((a) => !freeIds.has(a.id)), freeCount: free.length };
+  });
+  const most = Math.max(...options.map((o) => o.frees.length));
+  const top = options.filter((o) => o.frees.length === most);
+  return top[Math.floor(rng() * top.length)];
+}
