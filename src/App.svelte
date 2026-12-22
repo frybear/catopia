@@ -7,6 +7,7 @@
   import Trivia from './games/trivia/Trivia.svelte';
   import WordPounce from './games/wordpounce/WordPounce.svelte';
   import Zoomies from './games/zoomies/Zoomies.svelte';
+  import Pointers from './games/pointers/Pointers.svelte';
   import StarBattle from './games/starbattle/StarBattle.svelte';
   import Sudoku from './games/sudoku/Sudoku.svelte';
   import { newCat, poke, step, wake, type LiveCat } from './lib/cat';
@@ -18,8 +19,8 @@
   let bestTimes = $state<Record<string, number>>(initialSave.bestTimes);
   let settings = $state<Record<string, boolean>>(initialSave.settings);
   let highScores = $state<Record<string, number>>(initialSave.highScores);
-  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku' | 'wordpounce' | 'zoomies'>('room');
-  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku', wordpounce: 'word pounce', zoomies: 'zoomies' };
+  let screen = $state<'room' | 'minesweeper' | 'trivia' | 'starbattle' | 'sudoku' | 'wordpounce' | 'zoomies' | 'pointers'>('room');
+  const SCREEN_NAMES = { room: 'test room', minesweeper: 'minesweeper', trivia: 'cat trivia', starbattle: 'star battle', sudoku: 'sudoku', wordpounce: 'word pounce', zoomies: 'zoomies', pointers: 'pointers' };
   let roomWidth = $state(0);
   let roomHeight = $state(0);
   let saveSnapshot = $state<SaveData | null>(null);
@@ -111,6 +112,7 @@
         <button onclick={() => (screen = 'sudoku')}>🔢 Sudoku</button>
         <button onclick={() => (screen = 'wordpounce')}>🔤 Word Pounce</button>
         <button onclick={() => (screen = 'zoomies')}>➶ Zoomies</button>
+        <button onclick={() => (screen = 'pointers')}>➚ Pointers</button>
         <button onclick={() => (screen = 'trivia')}>❓ Cat trivia</button>
       {:else}
         <button class="primary" onclick={() => (screen = 'room')}>← Back to cats</button>
@@ -129,6 +131,8 @@
           persist();
         }}
       /></div>
+  {:else if screen === 'pointers'}
+    <div class="screen"><Pointers {bestTimes} onWin={recordBestTime} /></div>
   {:else if screen === 'zoomies'}
     <div class="screen"><Zoomies {bestTimes} onWin={recordBestTime} /></div>
   {:else if screen === 'wordpounce'}
