@@ -172,7 +172,7 @@ function attempt(size: number, tier: number, rng: Rng): Omit<Puzzle, 'difficulty
   return { size, arrows, given, trail };
 }
 
-const ATTEMPTS = 60;
+const ATTEMPTS = 300;
 
 export function generate(level: Level, difficulty: Difficulty = 'medium', rng: Rng = Math.random): Puzzle {
   const { size } = LEVELS[level];
