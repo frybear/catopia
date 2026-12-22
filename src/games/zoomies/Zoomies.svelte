@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { nextPuzzle, prefetch } from '../../lib/puzzles';
   import {
     DC,
@@ -180,15 +180,62 @@
 
   // ---- playing ---------------------------------------------------------------
 
-  function tap(e: PointerEvent) {
-    if (solved || lost || loading) return;
+  /** The arrow under the pointer, or -1. */
+  function arrowAt(e: PointerEvent): number {
     const svg = e.currentTarget as SVGSVGElement;
     const r = svg.getBoundingClientRect();
     const c = Math.floor(((e.clientX - r.left) / r.width) * size);
     const row = Math.floor(((e.clientY - r.top) / r.height) * size);
-    if (c < 0 || c >= size || row < 0 || row >= size) return;
-    const id = owner[row * size + c];
+    if (c < 0 || c >= size || row < 0 || row >= size) return -1;
+    return owner[row * size + c];
+  }
+
+  // A quick tap sends an arrow (on release). Pressing and holding previews
+  // it instead: its path, and the arrows in the way. Moving the finger (to
+  // scroll a big board) cancels both.
+  const HOLD_MS = 320;
+  let press: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+  let preview = $state<number | null>(null);
+
+  function onPointerDown(e: PointerEvent) {
+    if (solved || lost || loading || e.button !== 0) return;
+    const id = arrowAt(e);
+    cancelPress();
     if (id === -1 || anims[id]) return;
+    press = { id, x: e.clientX, y: e.clientY, timer: setTimeout(() => (preview = id), HOLD_MS) };
+  }
+  function onPointerMove(e: PointerEvent) {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) cancelPress();
+  }
+  function onPointerUp() {
+    const p = press;
+    const wasPreview = preview !== null;
+    cancelPress();
+    if (p && !wasPreview) send(p.id);
+  }
+  function cancelPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+    preview = null;
+  }
+
+  /** The held arrow's path ahead, and the arrows on it (nearest first). */
+  const previewInfo = $derived.by(() => {
+    if (preview === null) return null;
+    const arrow = present.find((a) => a.id === preview);
+    if (!arrow) return null;
+    const head = arrow.cells[arrow.cells.length - 1];
+    const ahead = ray(size, head, arrow.dir);
+    const inWay: number[] = [];
+    for (const i of ahead) if (owner[i] !== -1 && owner[i] !== arrow.id && !inWay.includes(owner[i])) inWay.push(owner[i]);
+    const [hx, hy] = center(head);
+    const end = ahead.length ? center(ahead[ahead.length - 1]) : [hx, hy];
+    const path = `M${hx} ${hy} L${end[0] + DC[arrow.dir] * 0.5} ${end[1] + DR[arrow.dir] * 0.5}`;
+    return { id: arrow.id, inWay, path };
+  });
+
+  function send(id: number) {
+    if (solved || lost || loading || anims[id]) return;
     const arrow = present.find((a) => a.id === id)!;
     if (startedAt === null) startedAt = now = performance.now();
     hinted = null;
@@ -235,6 +282,10 @@
     const opens = h.frees.length
       ? ` Sending it first also clears the way for ${h.frees.length === 1 ? describe(h.frees[0]) : `${h.frees.length} more arrows`}.`
       : '';
+    // On a big board the arrow may be off screen.
+    tick().then(() =>
+      document.querySelector('.arrow.hinted')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }),
+    );
     hintText = `Nothing sits in front of ${describe(h.arrow)} all the way to the edge (the dashed line), so it can zoom off. ${now}${opens}`;
   }
 
@@ -286,22 +337,35 @@
       {#if hintsUsed}With {hintsUsed} hint{hintsUsed > 1 ? 's' : ''} (best times only count boards cleared without hints).{/if}
     {:else if lost}
       <b>Out of hearts!</b> Restart this board or try a new one.
+    {:else if previewInfo}
+      {#if previewInfo.inWay.length}
+        🔍 {previewInfo.inWay.length === 1 ? 'One arrow is' : `${previewInfo.inWay.length} arrows are`} in the way
+        (the red one first). Let go to keep it where it is.
+      {:else}
+        🔍 Its path is clear: tap it to send it off. Let go to keep it where it is.
+      {/if}
     {:else if hintText}
       💡 {hintText}
     {:else}
       {#if board.difficulty !== difficulty}<i>This one came out {DIFFICULTIES[board.difficulty]}.</i>{/if}
       Tap an arrow to send it zooming off the way it points. If another arrow is in the way, it bumps and you lose a
-      heart. Clear the board!
+      heart. Press and hold an arrow to see what's in its way. Clear the board!
     {/if}
   </p>
 
   <div class="scroll">
     <svg
-      class={['board', { done: solved || lost, loading }]}
+      class={['board', { done: solved || lost, loading, previewing: !!previewInfo }]}
+      style:--n={size}
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label="Arrow board"
-      onpointerdown={tap}
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={onPointerUp}
+      onpointercancel={cancelPress}
+      onpointerleave={cancelPress}
+      oncontextmenu={(e) => e.preventDefault()}
     >
       {#each { length: size * size }, i (i)}
         <circle cx={(i % size) + 0.5} cy={Math.floor(i / size) + 0.5} r="0.06" class="dot" />
@@ -309,9 +373,21 @@
       {#if hintPath && !solved && !lost}
         <path class="hint-path" d={hintPath} />
       {/if}
+      {#if previewInfo}
+        <path class={['preview-path', { clear: !previewInfo.inWay.length }]} d={previewInfo.path} />
+      {/if}
       {#each drawn as { a, line, head } (a.id)}
         <g
-          class={['arrow', { hit: hit === a.id, hinted: hinted === a.id }]}
+          class={[
+            'arrow',
+            {
+              hit: hit === a.id,
+              hinted: hinted === a.id,
+              held: previewInfo?.id === a.id,
+              'first-block': previewInfo?.inWay[0] === a.id,
+              blocking: !!previewInfo?.inWay.includes(a.id),
+            },
+          ]}
           style:--color={COLORS[a.id % COLORS.length]}
         >
           <polyline points={line} />
@@ -369,14 +445,17 @@
     font-size: 0.9rem;
   }
   .scroll {
-    /* Takes the board's full size; on short screens the page scrolls instead of cropping it. */
+    /* Takes the board's full size; on short screens the page scrolls instead of cropping it, and big boards scroll sideways. */
     flex: 1 0 auto;
-    display: grid;
-    place-items: center;
-    padding-bottom: 0.5rem;
+    overflow-x: auto;
+    padding: 0 0.3rem 0.6rem 0;
   }
   .board {
-    width: min(100%, 34rem, max(16rem, calc(100dvh - 13rem)));
+    /* Squares never get smaller than --min-cell; past that the board scrolls. */
+    --min-cell: 14px;
+    display: block;
+    margin: 0 auto;
+    width: max(min(100%, 34rem, max(16rem, calc(100dvh - 13rem))), calc(var(--n) * var(--min-cell)));
     aspect-ratio: 1;
     border: 3px solid var(--ink);
     border-radius: 1rem;
@@ -388,6 +467,31 @@
     cursor: pointer;
     /* Arrows fly off past the edge; hide them once they leave. */
     overflow: hidden;
+  }
+  @media (pointer: coarse) {
+    .board {
+      --min-cell: 20px;
+    }
+  }
+  .board.previewing .arrow {
+    opacity: 0.3;
+  }
+  .board.previewing .arrow.held,
+  .board.previewing .arrow.blocking {
+    opacity: 1;
+  }
+  .arrow.first-block {
+    --color: #d8443c !important;
+  }
+  .preview-path {
+    fill: none;
+    stroke: #d8443c;
+    stroke-width: 0.1;
+    stroke-dasharray: 0.15 0.12;
+    stroke-linecap: round;
+  }
+  .preview-path.clear {
+    stroke: #3c9a4a;
   }
   .board.loading {
     opacity: 0.4;

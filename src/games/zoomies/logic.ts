@@ -19,7 +19,7 @@ export interface Arrow {
   dir: Dir;
 }
 
-export type Level = 'small' | 'medium' | 'large' | 'huge' | 'giant';
+export type Level = 'small' | 'medium' | 'large' | 'huge' | 'giant' | 'g22' | 'g26' | 'g30';
 
 /**
  * Board sizes. `easy` and `hard` are the most and fewest clearing rounds
@@ -31,6 +31,9 @@ export const LEVELS: Record<Level, { label: string; size: number; maxLength: num
   large: { label: '11×11', size: 11, maxLength: 6, easy: 3, hard: 7 },
   huge: { label: '14×14', size: 14, maxLength: 7, easy: 4, hard: 9 },
   giant: { label: '18×18', size: 18, maxLength: 8, easy: 4, hard: 11 },
+  g22: { label: '22×22', size: 22, maxLength: 9, easy: 5, hard: 11 },
+  g26: { label: '26×26', size: 26, maxLength: 10, easy: 5, hard: 12 },
+  g30: { label: '30×30', size: 30, maxLength: 10, easy: 6, hard: 12 },
 };
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
@@ -131,14 +134,26 @@ function attempt(level: Level, rng: Rng, bias: number, choices: number): Arrow[]
     const best = pending.reduce((a, b) => (b.score * bias > a.score * bias ? b : a));
     pending = [];
     const id = arrows.length;
-    for (const i of best.cells) owner[i] = id;
+    for (const i of best.cells) {
+      owner[i] = id;
+      // Swap-remove the cell from the empty list.
+      const at = emptyAt[i], last = empty.pop()!;
+      if (last !== i) {
+        empty[at] = last;
+        emptyAt[last] = at;
+      }
+    }
     for (const i of best.ahead) crossing[i].push(id);
     chain.push(best.score);
     arrows.push({ id, cells: best.cells.reverse(), dir: best.dir });
   };
-  for (let attempt = 0; attempt < n * 60 * choices && arrows.length < n; attempt++) {
-    const head = Math.floor(rng() * n);
-    if (owner[head] !== -1) continue;
+  // Heads are drawn from the empty cells; give up after a long run of misses.
+  const empty = [...Array(n).keys()];
+  const emptyAt = [...Array(n).keys()];
+  let misses = 0;
+  for (let attempt = 0; attempt < n * 60 * choices && empty.length && misses < 300 * choices; attempt++) {
+    const head = empty[Math.floor(rng() * empty.length)];
+    misses++;
     const dir = Math.floor(rng() * 4) as Dir;
     const ahead = ray(size, head, dir);
     if (ahead.some((i) => owner[i] !== -1)) continue;
@@ -159,9 +174,11 @@ function attempt(level: Level, rng: Rng, bias: number, choices: number): Arrow[]
     let held = 0;
     for (const i of cells) for (const a of crossing[i]) held = Math.max(held, chain[a]);
     pending.push({ cells, dir, ahead, score: held + 1 });
+    misses = 0;
     if (pending.length >= choices) place();
   }
   if (pending.length) place();
+  fillPockets(size, maxLength + 3, arrows, owner, crossing, rng);
   return arrows;
 }
 
@@ -212,4 +229,35 @@ export function zoomiesHint(size: number, arrows: Arrow[], rng: Rng = Math.rando
   const most = Math.max(...options.map((o) => o.frees.length));
   const top = options.filter((o) => o.frees.length === most);
   return top[Math.floor(rng() * top.length)];
+}
+
+/**
+ * Grows arrows' tails into empty cells that no new head could reach. A cell
+ * can join arrow A's tail if no arrow placed after A has its path through
+ * it, and it isn't in A's own path: then every arrow that waits on A still
+ * gets cleared in order. Arrows are stored head-last, so the tail is cells[0].
+ */
+function fillPockets(size: number, cap: number, arrows: Arrow[], owner: Int32Array, crossing: number[][], rng: Rng) {
+  const n = size * size;
+  for (let changed = true; changed; ) {
+    changed = false;
+    const empty = [...Array(n).keys()].filter((i) => owner[i] === -1);
+    for (let k = empty.length - 1; k > 0; k--) {
+      const j = Math.floor(rng() * (k + 1));
+      [empty[k], empty[j]] = [empty[j], empty[k]];
+    }
+    for (const c of empty) {
+      // Neighbouring cells that are the tail of their arrow.
+      const tails = ([0, 1, 2, 3] as Dir[])
+        .map((d) => step(size, c, d))
+        .filter((j): j is number => j !== null && owner[j] !== -1 && arrows[owner[j]].cells[0] === j)
+        .map((j) => arrows[owner[j]])
+        .filter((a) => a.cells.length < cap && crossing[c].every((x) => x < a.id));
+      if (!tails.length) continue;
+      const a = tails[Math.floor(rng() * tails.length)];
+      a.cells.unshift(c);
+      owner[c] = a.id;
+      changed = true;
+    }
+  }
 }
