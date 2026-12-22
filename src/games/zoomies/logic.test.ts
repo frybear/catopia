@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, blocker, freeArrows, generate, ownerMap, ray, type Arrow, type Level } from './logic';
+import { LEVELS, MIN_COVERAGE, blocker, freeArrows, generate, ownerMap, ray, type Arrow, type Level } from './logic';
 
 describe('zoomies', () => {
   for (const level of Object.keys(LEVELS) as Level[]) {
@@ -21,7 +21,7 @@ describe('zoomies', () => {
           expect(owner[head]).toBe(a.id);
         }
         // Fairly full.
-        expect(owner.filter((o) => o !== -1).length).toBeGreaterThan(size * size * 0.6);
+        expect(owner.filter((o) => o !== -1).length).toBeGreaterThanOrEqual(size * size * MIN_COVERAGE);
         // Greedily removing any free arrow clears everything.
         while (arrows.length) {
           const free = freeArrows(size, arrows);

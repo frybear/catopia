@@ -48,7 +48,19 @@ function step(size: number, cell: number, dir: Dir): number | null {
   return r >= 0 && r < size && c >= 0 && c < size ? r * size + c : null;
 }
 
+/** Fewest squares (as a share of the board) a board may leave empty; sparser boards are made again. */
+export const MIN_COVERAGE = 0.7;
+
 export function generate(level: Level, rng: Rng = Math.random): Arrow[] {
+  const n = LEVELS[level].size ** 2;
+  for (let tries = 1; ; tries++) {
+    const arrows = attempt(level, rng);
+    const filled = arrows.reduce((sum, a) => sum + a.cells.length, 0);
+    if (filled >= n * MIN_COVERAGE || tries >= 20) return arrows;
+  }
+}
+
+function attempt(level: Level, rng: Rng): Arrow[] {
   const { size, maxLength } = LEVELS[level];
   const n = size * size;
   const owner = new Int32Array(n).fill(-1);
